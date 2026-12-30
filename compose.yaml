@@ -15,6 +15,7 @@ services:
     build: ./backend
     environment:
       DATABASE_URL: postgresql+psycopg://agentforge:${POSTGRES_PASSWORD:-local-dev-only}@db/agentforge
+      ENCRYPTION_KEY: ${ENCRYPTION_KEY:-local-dev-only-key-change-me-000000}
     ports: ["127.0.0.1:8000:8000"]
     depends_on:
       db: {condition: service_healthy}
