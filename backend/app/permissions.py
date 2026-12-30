@@ -12,4 +12,5 @@ POLICY = {
     "agent.run": BUILDERS,
     "provider.write": MANAGERS,
     "key.manage": MANAGERS,
+    "mcp.manage": MANAGERS,
 }

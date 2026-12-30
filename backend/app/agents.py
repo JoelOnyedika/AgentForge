@@ -1,7 +1,7 @@
 from fastapi import APIRouter, Depends, HTTPException
-from typing import Literal
 from pydantic import BaseModel, Field
 from sqlalchemy import func, select
+from .mcp import available
 from .db import Agent, AgentVersion, Audit
 from .deps import current_user, db, membership, save
 
@@ -13,7 +13,7 @@ class Config(BaseModel):
     instructions: str = Field(min_length=1, max_length=20000)
     model: str = Field(min_length=1, max_length=100)
     temperature: float = Field(0.7, ge=0, le=2)
-    tools: list[Literal["calculator", "current_time"]] = Field(default_factory=list, max_length=2)
+    tools: list[str] = Field(default_factory=list, max_length=20)
 
 def view(a):
     return {"id": a.id, "archived": a.archived, **{f: getattr(a, f) for f in FIELDS}}
@@ -26,12 +26,17 @@ def find(s, org_id, agent_id, editable=False):
         raise HTTPException(409, "Agent is archived")
     return a
 
+def check_tools(s, org_id, names):
+    if set(names) - {t["id"] for t in available(s, org_id)}:
+        raise HTTPException(422, "Unknown or unapproved tool")
+
 def log(org_id, user, action):
     return Audit(org_id=org_id, actor_id=user.id, action=action)
 
 @router.post("", status_code=201)
 def create(org_id: str, body: Config, user=Depends(current_user), s=Depends(db)):
     membership(s, org_id, user, "agent.write")
+    check_tools(s, org_id, body.tools)
     a = Agent(org_id=org_id, **body.model_dump())
     save(s, a, log(org_id, user, "agent.created"), conflict="Agent name taken")
     return view(a)
@@ -45,6 +50,7 @@ def index(org_id: str, user=Depends(current_user), s=Depends(db)):
 def update(org_id: str, agent_id: str, body: Config, user=Depends(current_user), s=Depends(db)):
     membership(s, org_id, user, "agent.write")
     a = find(s, org_id, agent_id, editable=True)
+    check_tools(s, org_id, body.tools)
     for k, v in body.model_dump().items():
         setattr(a, k, v)
     save(s, a, log(org_id, user, "agent.updated"), conflict="Agent name taken")

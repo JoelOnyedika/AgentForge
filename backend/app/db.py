@@ -155,3 +155,21 @@ class Evaluation(Row, Base):
 class Attempt(Row, Base):
     __tablename__ = "attempts"
     key: Mapped[str] = mapped_column(index=True)
+
+class McpServer(Row, Base):
+    __tablename__ = "mcp_servers"
+    __table_args__ = (UniqueConstraint("org_id", "name"),)
+    org_id: Mapped[str] = mapped_column(ForeignKey("organizations.id"))
+    name: Mapped[str]
+    url: Mapped[str]
+    secret: Mapped[str] = mapped_column(default="")
+
+class McpTool(Row, Base):
+    __tablename__ = "mcp_tools"
+    __table_args__ = (UniqueConstraint("server_id", "name"),)
+    org_id: Mapped[str] = mapped_column(ForeignKey("organizations.id"))
+    server_id: Mapped[str] = mapped_column(ForeignKey("mcp_servers.id"))
+    name: Mapped[str]
+    description: Mapped[str]
+    input_schema: Mapped[dict] = mapped_column(JSON)
+    approved: Mapped[bool] = mapped_column(default=False)

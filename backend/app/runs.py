@@ -1,11 +1,13 @@
-import base64, hashlib, os, time
-from cryptography.fernet import Fernet, InvalidToken
+import time
+from cryptography.fernet import InvalidToken
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
 from sqlalchemy import select
 from . import providers
 from .agents import find
 from .knowledge import search
+from .mcp import toolbox
+from .security import cipher
 from .db import AgentVersion, Audit, Credential, Run, uid
 from .deps import current_user, db, membership, save
 
@@ -17,12 +19,6 @@ class Key(BaseModel):
 class Message(BaseModel):
     message: str = Field(min_length=1, max_length=20000)
     conversation_id: str | None = Field(None, max_length=36)
-
-def cipher() -> Fernet:
-    secret = os.getenv("ENCRYPTION_KEY", "")
-    if len(secret) < 32:
-        raise HTTPException(503, "Server needs ENCRYPTION_KEY (32+ characters)")
-    return Fernet(base64.urlsafe_b64encode(hashlib.sha256(secret.encode()).digest()))
 
 @router.put("/providers/{provider}", status_code=204)
 def set_key(org_id: str, provider: str, body: Key, user=Depends(current_user), s=Depends(db)):
@@ -79,7 +75,7 @@ def execute(s, org_id, agent_id, body, user_id, api_key_id=None):
     save(s, r)  # commits, so no lock is held while the provider answers
     start = time.monotonic()
     try:
-        r.output, r.input_tokens, r.output_tokens, r.tool_calls = providers.complete(name, key, model, system, body.message, v.temperature, past, v.tools)
+        r.output, r.input_tokens, r.output_tokens, r.tool_calls = providers.complete(name, key, model, system, body.message, v.temperature, past, toolbox(s, org_id, v.tools))
         r.status = "completed"
     except providers.ProviderError as e:
         r.status, r.error = "failed", str(e)

@@ -31,6 +31,9 @@ def schema(name):
     return {"name": name, "description": description,
             "parameters": {"type": "object", "properties": props, "required": list(props), "additionalProperties": False}}
 
+def box(names):
+    return {n: (schema(n), lambda args, n=n: call(n, args, [n])) for n in names}
+
 def call(name, args, allowed) -> str:
     if name not in allowed or name not in TOOLS:
         return "Error: tool not allowed"

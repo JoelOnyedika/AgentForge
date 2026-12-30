@@ -26,9 +26,10 @@ def complete(provider, key, model, system, message, temperature, history=(), too
     claude = provider == "anthropic"
     tokens_in = tokens_out = 0
     calls = []
+    box = tools if isinstance(tools, dict) else registry.box(tools)
 
     def use(name, args):
-        result = registry.call(name, args, tools)
+        result = box[name][1](args) if name in box else "Error: tool not allowed"
         calls.append({"tool": name, "arguments": args, "result": result})
         return result
 
@@ -36,9 +37,9 @@ def complete(provider, key, model, system, message, temperature, history=(), too
         url = "https://api.anthropic.com/v1/messages"
         headers = {"x-api-key": key, "anthropic-version": "2023-06-01"}
         body = {"model": model, "max_tokens": 2048, "system": system, "messages": turns}
-        if tools:
+        if box:
             body["tools"] = [{"name": s["name"], "description": s["description"], "input_schema": s["parameters"]}
-                             for s in map(registry.schema, tools)]
+                             for s, _ in box.values()]
     else:
         url = f"{OPENAI_STYLE[provider]}/chat/completions"
         headers = {"Authorization": f"Bearer {key}"}
@@ -46,8 +47,8 @@ def complete(provider, key, model, system, message, temperature, history=(), too
         body = {"model": model, "messages": turns}
         if provider != "openai":  # some OpenAI models reject a custom temperature
             body["temperature"] = temperature
-        if tools:
-            body["tools"] = [{"type": "function", "function": registry.schema(t)} for t in tools]
+        if box:
+            body["tools"] = [{"type": "function", "function": s} for s, _ in box.values()]
     try:
         for _ in range(MAX_STEPS):
             d = _post(provider, url, headers, body)
