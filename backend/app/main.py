@@ -1,6 +1,6 @@
 import os, time
 from typing import Literal
-from fastapi import Depends, FastAPI, HTTPException
+from fastapi import Depends, FastAPI, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, EmailStr, Field
 from sqlalchemy import select
@@ -8,16 +8,26 @@ from sqlalchemy.exc import IntegrityError
 from .db import Audit, Invite, Member, Org, Token, User
 from .agents import router as agents
 from .runs import router as runs
+from .evals import router as evals
 from .keys import router as keys
 from .knowledge import router as knowledge
-from .deps import current_token, current_user, db, membership, save
+from .deps import current_token, current_user, db, membership, save, throttle
 from .security import check_password, digest, hash_password, new_token
 
-app = FastAPI(title="AgentForge", version="0.5.0")
+app = FastAPI(title="AgentForge", version="0.6.0")
 app.include_router(agents)
 app.include_router(runs)
 app.include_router(keys)
 app.include_router(knowledge)
+app.include_router(evals)
+
+@app.middleware("http")
+async def security_headers(request: Request, call_next):
+    response = await call_next(request)
+    response.headers["X-Content-Type-Options"] = "nosniff"
+    response.headers["X-Frame-Options"] = "DENY"
+    response.headers["Cache-Control"] = "no-store"
+    return response
 app.add_middleware(CORSMiddleware, allow_origins=[o for o in os.getenv("WEB_ORIGIN", "").split(",") if o],
                    allow_methods=["*"], allow_headers=["Authorization", "Content-Type"])
 
@@ -46,13 +56,15 @@ def health():
     return {"status": "ok"}
 
 @app.post("/api/v1/auth/register", status_code=201)
-def register(body: Credentials, s=Depends(db)):
+def register(body: Credentials, request: Request, s=Depends(db)):
+    throttle(s, f"register:{request.client.host}", 50, 3600)
     u = User(email=body.email.lower(), password=hash_password(body.password))
     save(s, u, conflict="Email already registered")
     return {"id": u.id, "email": u.email}
 
 @app.post("/api/v1/auth/login")
-def login(body: Credentials, s=Depends(db)):
+def login(body: Credentials, request: Request, s=Depends(db)):
+    throttle(s, f"login:{body.email.lower()}:{request.client.host}", 10, 900)
     u = s.scalar(select(User).where(User.email == body.email.lower()))
     if not u or not check_password(body.password, u.password):
         raise HTTPException(401, "Wrong email or password")

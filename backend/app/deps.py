@@ -1,9 +1,10 @@
 import time
+from datetime import timedelta
 from fastapi import Depends, HTTPException
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
-from .db import Member, Session, Token, User
+from .db import Attempt, now, Member, Session, Token, User
 from .permissions import POLICY
 from .security import digest
 
@@ -35,3 +36,10 @@ def save(s, *rows, conflict="Already exists"):
         s.add_all(rows); s.commit()
     except IntegrityError:
         raise HTTPException(409, conflict)
+
+def throttle(s, key: str, limit: int, seconds: int):
+    since = now() - timedelta(seconds=seconds)
+    if s.scalar(select(func.count()).select_from(Attempt).where(Attempt.key == key, Attempt.created_at > since)) >= limit:
+        raise HTTPException(429, "Too many attempts, try again later", headers={"Retry-After": str(seconds)})
+    s.add(Attempt(key=key))
+    s.commit()

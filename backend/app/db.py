@@ -141,3 +141,17 @@ class Chunk(Row, Base):
     document_id: Mapped[str] = mapped_column(ForeignKey("documents.id"), index=True)
     position: Mapped[int]
     text: Mapped[str]
+
+class Evaluation(Row, Base):
+    __tablename__ = "evaluations"
+    __table_args__ = (ForeignKeyConstraint(["org_id", "agent_id"], ["agents.org_id", "agents.id"]),)
+    org_id: Mapped[str]
+    agent_id: Mapped[str]
+    version: Mapped[int]
+    passed: Mapped[int]
+    total: Mapped[int]
+    results: Mapped[list] = mapped_column(JSON)
+
+class Attempt(Row, Base):
+    __tablename__ = "attempts"
+    key: Mapped[str] = mapped_column(index=True)
