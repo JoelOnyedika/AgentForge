@@ -1,0 +1,38 @@
+name: Deploy API
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "17 6 * * *"
+jobs:
+  keepalive:
+    if: github.event_name == 'schedule' && vars.API_URL != ''
+    runs-on: ubuntu-latest
+    steps:
+      - run: curl -fsS "${{ vars.API_URL }}/health/db"
+  deploy:
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    env:
+      DATABASE_URL: ${{ secrets.DATABASE_URL }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: {python-version: "3.12"}
+      - run: pip install -r backend/requirements.txt
+      - run: cd backend && env -u DATABASE_URL python -m pytest -q
+      - run: cd backend && alembic upgrade head
+      - run: |
+          grep -vE '^(pytest|uvicorn)' backend/requirements.txt > /tmp/req.txt
+          pip install -r /tmp/req.txt -t build
+          cp -r backend/app build/
+      - uses: aws-actions/configure-aws-credentials@v4
+        with:
+          aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
+          aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+          aws-region: eu-west-1
+      - uses: aws-actions/setup-sam@v2
+      - run: >
+          sam deploy --template-file template.yaml --stack-name agentforge --resolve-s3
+          --capabilities CAPABILITY_IAM --no-confirm-changeset --no-fail-on-empty-changeset
+          --parameter-overrides "DatabaseUrl=$DATABASE_URL"
+          "EncryptionKey=${{ secrets.ENCRYPTION_KEY }}" "WebOrigin=${{ vars.WEB_ORIGIN }}"
