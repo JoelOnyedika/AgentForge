@@ -1,97 +1,22 @@
 <!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>AgentForge</title>
-<style>
-:root{color-scheme:light dark}body{font:16px system-ui;max-width:34rem;margin:auto;padding:1rem}
-input,select,textarea,button{font:inherit;width:100%;box-sizing:border-box;padding:.6rem;margin:.25rem 0;border-radius:.5rem;border:1px solid #888}
-button{background:#4f46e5;color:#fff;border:0}pre{white-space:pre-wrap;overflow-wrap:anywhere}[hidden]{display:none}
-</style>
-<h1>AgentForge</h1><p id="msg" role="status"></p>
-<form id="auth"><input name="email" type="email" placeholder="Email" required>
-<input name="password" type="password" minlength="10" placeholder="Password (10+ characters)" required>
-<button value="login">Log in</button><button value="register">Create account</button></form>
-<main id="app" hidden>
-<h2>Organization</h2><select id="org"></select>
-<form id="newOrg"><input name="name" placeholder="New organization name" required minlength="2"><button>Create organization</button></form>
-<h2>Provider key</h2><form id="key"><select name="provider"><option>groq</option><option>openai</option><option>anthropic</option><option>xai</option></select>
-<input name="api_key" type="password" placeholder="API key" required minlength="8"><button>Save key</button></form>
-<h2>Agent</h2><select id="agent"></select>
-<form id="newAgent"><input name="name" placeholder="Agent name" required><input name="model" value="groq:openai/gpt-oss-120b" required>
-<textarea name="instructions" placeholder="Instructions" required></textarea><label><input type="checkbox" id="useTools" style="width:auto"> Calculator and clock tools</label><button>Create and publish</button></form>
-<h2>Knowledge</h2><input id="doc" type="file" accept=".txt,.md,text/plain">
-<h2>Chat</h2><form id="run"><textarea name="message" placeholder="Message" required></textarea><button>Send</button></form><pre id="out"></pre>
-<button id="fresh" type="button">New conversation</button>
-<button id="apiKey" type="button">Create API key for this agent</button><pre id="secret"></pre>
-<button id="logout">Log out</button></main>
-<script src="config.js"></script>
-<script>
-const $ = id => document.getElementById(id);
-let token = sessionStorage.getItem("token") || "";
-async function api(path, body, method) {
-  const r = await fetch(API_URL + "/api/v1" + path, {
-    method: method || (body ? "POST" : "GET"),
-    headers: {"Content-Type": "application/json", ...(token && {Authorization: "Bearer " + token})},
-    body: body && JSON.stringify(body)});
-  const d = r.status === 204 ? {} : await r.json().catch(() => ({}));
-  if (!r.ok) throw Error(typeof d.detail === "string" ? d.detail : "Check your input (" + r.status + ")");
-  return d;
-}
-let conversation = null;
-const reset = () => { conversation = null; $("out").textContent = $("secret").textContent = ""; };
-const org = () => { if (!$("org").value) throw Error("Create an organization first"); return "/organizations/" + $("org").value; };
-const fill = (el, items, label) => el.replaceChildren(...items.map(i => new Option(label(i), i.id)));
-async function agents() {
-  reset();
-  fill($("agent"), $("org").value ? (await api(org() + "/agents")).filter(a => !a.archived) : [], a => a.name);
-}
-async function load() {
-  const me = await api("/me");
-  fill($("org"), me.organizations, o => o.slug);
-  $("auth").hidden = true; $("app").hidden = false;
-  await agents();
-}
-function on(id, event, fn) {
-  $(id).addEventListener(event, async e => {
-    e.preventDefault(); $("msg").textContent = "Working…";
-    const button = e.submitter; if (button) button.disabled = true;
-    try { await fn(e.target.tagName === "FORM" ? Object.fromEntries(new FormData(e.target)) : {}, e); $("msg").textContent = "Done"; }
-    catch (err) { $("msg").textContent = err.message; }
-    finally { if (button) button.disabled = false; }
-  });
-}
-on("auth", "submit", async (f, e) => {
-  if (e.submitter.value === "register") await api("/auth/register", f);
-  token = (await api("/auth/login", f)).token; sessionStorage.setItem("token", token); await load();
-});
-on("newOrg", "submit", async f => {
-  const slug = (f.name.toLowerCase().replace(/[^a-z0-9]+/g, "-").slice(0, 30) + "-" + Date.now().toString(36).slice(-5));
-  const o = await api("/organizations", {name: f.name, slug}); await load(); $("org").value = o.id; await agents();
-});
-on("org", "change", agents);
-on("key", "submit", async f => { await api(org() + "/providers/" + f.provider, {api_key: f.api_key}, "PUT"); $("key").reset(); });
-on("newAgent", "submit", async f => {
-  const a = await api(org() + "/agents", {...f, tools: $("useTools").checked ? ["calculator", "current_time"] : []});
-  await api(org() + "/agents/" + a.id + "/publish", {}); await agents(); $("agent").value = a.id;
-});
-on("run", "submit", async f => {
-  if (!$("agent").value) throw Error("Create an agent first");
-  const r = await api(org() + "/agents/" + $("agent").value + "/run", {...f, conversation_id: conversation});
-  conversation = r.conversation_id;
-  $("out").textContent += "You: " + f.message + "\n" + (r.status === "completed" ? (r.tool_calls.length ? "Used: " + r.tool_calls.map(c => c.tool).join(", ") + "\n" : "") + "Agent: " + r.output + (r.sources.length ? "\nSources searched: " + r.sources.join(", ") : "") : "Error: " + r.error) + "\n\n";
-  $("run").reset();
-});
-on("agent", "change", reset);
-on("fresh", "click", reset);
-on("apiKey", "click", async () => {
-  if (!$("agent").value) throw Error("Create an agent first");
-  const k = await api(org() + "/agents/" + $("agent").value + "/keys", {name: "web"});
-  $("secret").textContent = "Copy now, shown once:\n" + k.key;
-});
-on("doc", "change", async () => {
-  const file = $("doc").files[0];
-  if (!$("agent").value) throw Error("Create an agent first");
-  await api(org() + "/agents/" + $("agent").value + "/documents", {name: file.name.slice(0, 120), text: await file.text()});
-  $("doc").value = "";
-});
-on("logout", "click", async () => { await api("/auth/logout", {}).catch(() => {}); sessionStorage.clear(); location.reload(); });
-if (token) load().catch(() => { sessionStorage.clear(); token = ""; });
-</script></html>
+<title>AgentForge</title><link rel="stylesheet" href="style.css">
+<header><b>⚒ AgentForge</b><select id="org" hidden aria-label="Organization"></select><button id="logout" class="ghost" hidden>Log out</button></header>
+<p id="msg" role="status"></p>
+<form id="auth" class="card"><h1>Build AI agents for your team</h1>
+<input name="email" type="email" placeholder="Email" required><input name="password" type="password" minlength="10" placeholder="Password (10+ characters)" required>
+<button value="login">Log in</button><button value="register" class="ghost">Create account</button></form>
+<div id="app" hidden>
+<aside class="card"><h3>Agents</h3><select id="agent" size="5" aria-label="Agents"></select>
+<details><summary>New agent</summary><form id="newAgent"><input name="name" placeholder="Name" required>
+<input name="model" value="groq:openai/gpt-oss-120b" required aria-label="Model as provider:model">
+<textarea name="instructions" placeholder="Instructions" required></textarea>
+<label><input type="checkbox" name="useTools"> Calculator and clock</label><button>Create and publish</button></form></details>
+<details><summary>Workspace</summary><form id="newOrg"><input name="name" placeholder="New organization" required minlength="2"><button>Create</button></form>
+<form id="key"><select name="provider"><option value="groq">Groq</option><option value="xai">Grok (xAI)</option><option value="openai">OpenAI</option><option value="anthropic">Claude</option></select>
+<input name="api_key" type="password" placeholder="Provider API key" required minlength="8"><button>Save key</button></form></details></aside>
+<main class="card"><nav><button data-tab="chat">Chat</button><button data-tab="docs">Knowledge</button><button data-tab="evals">Evaluations</button><button data-tab="api">API</button></nav>
+<section id="chat"><pre id="out"></pre><form id="run"><textarea name="message" placeholder="Message your agent" required></textarea><button>Send</button></form><button id="fresh" class="ghost">New conversation</button></section>
+<section id="docs" hidden><p>Upload .txt or .md files the agent can search.</p><input id="doc" type="file" accept=".txt,.md"><ul id="docList"></ul></section>
+<section id="evals" hidden><p>One test per line, as <code>question | text the answer must contain</code> (up to 8).</p><form id="suite"><textarea name="cases" rows="5" required></textarea><button>Run tests</button></form><pre id="report"></pre></section>
+<section id="api" hidden><button id="apiKey">Create API key</button><pre id="secret"></pre><ul id="keyList"></ul></section></main></div>
+<script src="config.js"></script><script src="app.js"></script></html>
