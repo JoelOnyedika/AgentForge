@@ -1,6 +1,6 @@
 import os, uuid
 from datetime import datetime, timezone
-from sqlalchemy import ForeignKey, UniqueConstraint, create_engine
+from sqlalchemy import ForeignKey, ForeignKeyConstraint, UniqueConstraint, create_engine, event
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, sessionmaker
 
 engine = create_engine(os.getenv("DATABASE_URL", "sqlite:///./agentforge.db"))
@@ -52,3 +52,30 @@ class Audit(Row, Base):
     org_id: Mapped[str] = mapped_column(ForeignKey("organizations.id"))
     actor_id: Mapped[str] = mapped_column(ForeignKey("users.id"))
     action: Mapped[str]
+
+class Agent(Row, Base):
+    __tablename__ = "agents"
+    __table_args__ = (UniqueConstraint("org_id", "id"), UniqueConstraint("org_id", "name"))
+    org_id: Mapped[str] = mapped_column(ForeignKey("organizations.id"))
+    name: Mapped[str]
+    instructions: Mapped[str]
+    model: Mapped[str]
+    temperature: Mapped[float]
+    archived: Mapped[bool] = mapped_column(default=False)
+
+class AgentVersion(Row, Base):
+    __tablename__ = "agent_versions"
+    __table_args__ = (UniqueConstraint("agent_id", "number"),
+                      ForeignKeyConstraint(["org_id", "agent_id"], ["agents.org_id", "agents.id"]))
+    org_id: Mapped[str]
+    agent_id: Mapped[str]
+    number: Mapped[int]
+    instructions: Mapped[str]
+    model: Mapped[str]
+    temperature: Mapped[float]
+
+def _immutable(*_):
+    raise RuntimeError("Published versions are immutable")
+
+event.listen(AgentVersion, "before_update", _immutable)
+event.listen(AgentVersion, "before_delete", _immutable)

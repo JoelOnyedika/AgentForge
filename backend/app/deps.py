@@ -1,0 +1,31 @@
+import time
+from fastapi import Depends, Header, HTTPException
+from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
+from .db import Member, Session, Token, User
+from .permissions import POLICY
+from .security import digest
+
+def db():
+    with Session() as s:
+        yield s
+
+def current_user(authorization: str = Header(""), s=Depends(db)) -> User:
+    t = s.scalar(select(Token).where(Token.digest == digest(authorization.removeprefix("Bearer "))))
+    if not t or t.expires < time.time():
+        raise HTTPException(401, "Not signed in")
+    return s.get(User, t.user_id)
+
+def membership(s, org_id, user, action="org.read") -> Member:
+    m = s.scalar(select(Member).where(Member.org_id == org_id, Member.user_id == user.id))
+    if not m:  # same answer for missing and foreign organizations
+        raise HTTPException(404, "Organization not found")
+    if m.role not in POLICY[action]:
+        raise HTTPException(403, "Not allowed")
+    return m
+
+def save(s, *rows, conflict="Already exists"):
+    try:
+        s.add_all(rows); s.commit()
+    except IntegrityError:
+        raise HTTPException(409, conflict)
