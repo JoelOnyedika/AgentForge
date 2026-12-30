@@ -11,4 +11,5 @@ POLICY = {
     "agent.write": BUILDERS,
     "agent.run": BUILDERS,
     "provider.write": MANAGERS,
+    "key.manage": MANAGERS,
 }

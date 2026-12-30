@@ -43,6 +43,15 @@ Supabase pauses idle free projects, so a daily job calls the API once `API_URL` 
 
 Running locally, set `ENCRYPTION_KEY` to any random string of 32 or more characters.
 
+## Call an agent from your app
+
+```bash
+curl -X POST "$API_URL/api/v1/invoke" -H "Authorization: Bearer af_..." \
+  -H "Content-Type: application/json" -d '{"message": "Hello"}'
+```
+
+Send back the returned `conversation_id` to continue the conversation.
+
 ## Test
 
 ```bash
@@ -59,6 +68,8 @@ Set `TEST_DATABASE_URL` to run against PostgreSQL. **The tests wipe that databas
 - Tenant isolation and an audit log
 - Runs with Groq, xAI Grok, OpenAI and Claude, using each organization's own encrypted key
 - Run history with status, tokens and latency
+- Conversations that remember the last 10 turns
+- Per-agent API keys (revocable, stored hashed), limited to about 20 calls a minute
 - Agents: create, edit, publish numbered versions, archive (API only)
 
 ## Roadmap

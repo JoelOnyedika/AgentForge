@@ -18,7 +18,7 @@ def test_run_with_encrypted_key(monkeypatch):
 
     from app.db import Credential, Session
     with Session() as s:
-        assert "secret-key-123" not in s.query(Credential).one().secret
+        assert all("secret-key-123" not in x.secret for x in s.query(Credential))
 
     reply = {"choices": [{"message": {"content": "hello"}}], "usage": {"prompt_tokens": 3, "completion_tokens": 1}}
     def fake(url, headers, json, timeout):

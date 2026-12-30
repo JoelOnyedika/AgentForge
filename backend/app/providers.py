@@ -10,17 +10,17 @@ NAMES = (*OPENAI_STYLE, "anthropic")
 class ProviderError(Exception):
     pass
 
-def complete(provider, key, model, system, message, temperature):
+def complete(provider, key, model, system, message, temperature, history=()):
     """Return (text, input_tokens, output_tokens)."""
-    user = {"role": "user", "content": message}
+    turns = [*history, {"role": "user", "content": message}]
     if provider == "anthropic":
         url = "https://api.anthropic.com/v1/messages"
         headers = {"x-api-key": key, "anthropic-version": "2023-06-01"}
-        body = {"model": model, "max_tokens": 2048, "system": system, "messages": [user]}
+        body = {"model": model, "max_tokens": 2048, "system": system, "messages": turns}
     else:
         url = f"{OPENAI_STYLE[provider]}/chat/completions"
         headers = {"Authorization": f"Bearer {key}"}
-        body = {"model": model, "messages": [{"role": "system", "content": system}, user]}
+        body = {"model": model, "messages": [{"role": "system", "content": system}, *turns]}
         if provider != "openai":  # some OpenAI models reject a custom temperature
             body["temperature"] = temperature
     try:

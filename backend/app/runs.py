@@ -5,7 +5,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy import select
 from . import providers
 from .agents import find
-from .db import AgentVersion, Audit, Credential, Run
+from .db import AgentVersion, Audit, Credential, Run, uid
 from .deps import current_user, db, membership, save
 
 router = APIRouter(prefix="/api/v1/organizations/{org_id}", tags=["runtime"])
@@ -15,6 +15,7 @@ class Key(BaseModel):
 
 class Message(BaseModel):
     message: str = Field(min_length=1, max_length=20000)
+    conversation_id: str | None = Field(None, max_length=36)
 
 def cipher() -> Fernet:
     secret = os.getenv("ENCRYPTION_KEY", "")
@@ -33,12 +34,23 @@ def set_key(org_id: str, provider: str, body: Key, user=Depends(current_user), s
     save(s, c, Audit(org_id=org_id, actor_id=user.id, action=f"provider.{provider}.key_set"))
 
 def view(r: Run):
-    keys = ("id", "version", "status", "input", "output", "error", "input_tokens", "output_tokens", "latency_ms", "created_at")
+    keys = ("id", "conversation_id", "version", "status", "input", "output", "error", "input_tokens", "output_tokens", "latency_ms", "created_at")
     return {k: getattr(r, k) for k in keys}
 
 @router.post("/agents/{agent_id}/run")
 def run(org_id: str, agent_id: str, body: Message, user=Depends(current_user), s=Depends(db)):
     membership(s, org_id, user, "agent.run")
+    return execute(s, org_id, agent_id, body, user.id)
+
+def history(s, agent_id, conversation_id, user_id, api_key_id):
+    """Last 10 turns, only from the same caller."""
+    q = (select(Run).where(Run.agent_id == agent_id, Run.conversation_id == conversation_id, Run.user_id == user_id,
+                           Run.api_key_id == api_key_id, Run.status == "completed")
+         .order_by(Run.created_at.desc()).limit(10))
+    return [m for r in reversed(s.scalars(q).all())
+            for m in ({"role": "user", "content": r.input}, {"role": "assistant", "content": r.output})]
+
+def execute(s, org_id, agent_id, body, user_id, api_key_id=None):
     find(s, org_id, agent_id, editable=True)
     v = s.scalar(select(AgentVersion).where(AgentVersion.org_id == org_id, AgentVersion.agent_id == agent_id)
                  .order_by(AgentVersion.number.desc()).limit(1))
@@ -54,11 +66,13 @@ def run(org_id: str, agent_id: str, body: Message, user=Depends(current_user), s
         key = cipher().decrypt(c.secret.encode()).decode()
     except InvalidToken:
         raise HTTPException(409, "Saved key can no longer be read, save it again")
-    r = Run(org_id=org_id, agent_id=agent_id, user_id=user.id, version=v.number, status="running", input=body.message)
+    conversation = body.conversation_id or uid()
+    past = history(s, agent_id, conversation, user_id, api_key_id)
+    r = Run(org_id=org_id, agent_id=agent_id, user_id=user_id, api_key_id=api_key_id, conversation_id=conversation, version=v.number, status="running", input=body.message)
     save(s, r)  # commits, so no lock is held while the provider answers
     start = time.monotonic()
     try:
-        r.output, r.input_tokens, r.output_tokens = providers.complete(name, key, model, v.instructions, body.message, v.temperature)
+        r.output, r.input_tokens, r.output_tokens = providers.complete(name, key, model, v.instructions, body.message, v.temperature, past)
         r.status = "completed"
     except providers.ProviderError as e:
         r.status, r.error = "failed", str(e)

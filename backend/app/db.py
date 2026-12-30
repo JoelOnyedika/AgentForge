@@ -110,3 +110,15 @@ class Run(Row, Base):
     input_tokens: Mapped[int] = mapped_column(default=0)
     output_tokens: Mapped[int] = mapped_column(default=0)
     latency_ms: Mapped[int] = mapped_column(default=0)
+    conversation_id: Mapped[str | None] = mapped_column(default=None, index=True)
+    api_key_id: Mapped[str | None] = mapped_column(default=None, index=True)
+
+class ApiKey(Row, Base):
+    __tablename__ = "api_keys"
+    __table_args__ = (ForeignKeyConstraint(["org_id", "agent_id"], ["agents.org_id", "agents.id"]),)
+    org_id: Mapped[str]
+    agent_id: Mapped[str]
+    created_by: Mapped[str] = mapped_column(ForeignKey("users.id"))
+    name: Mapped[str]
+    digest: Mapped[str] = mapped_column(unique=True)
+    revoked: Mapped[bool] = mapped_column(default=False)
