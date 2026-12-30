@@ -1,0 +1,119 @@
+import time
+from typing import Literal
+from fastapi import Depends, FastAPI, Header, HTTPException
+from pydantic import BaseModel, EmailStr, Field
+from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
+from .db import Audit, Base, Invite, Member, Org, Session, Token, User, engine
+from .security import check_password, digest, hash_password, new_token
+
+Base.metadata.create_all(engine)
+app = FastAPI(title="AgentForge", version="0.1.0")
+
+class Credentials(BaseModel):
+    email: EmailStr
+    password: str = Field(min_length=10, max_length=128)
+
+class NewOrg(BaseModel):
+    name: str = Field(min_length=2, max_length=80)
+    slug: str = Field(pattern=r"^[a-z0-9-]{2,40}$")
+
+class NewInvite(BaseModel):
+    email: EmailStr
+    role: Literal["admin", "member"] = "member"
+
+class Accept(BaseModel):
+    token: str
+
+def db():
+    with Session() as s:
+        yield s
+
+def current_user(authorization: str = Header(""), s=Depends(db)) -> User:
+    t = s.scalar(select(Token).where(Token.digest == digest(authorization.removeprefix("Bearer "))))
+    if not t or t.expires < time.time():
+        raise HTTPException(401, "Not signed in")
+    return s.get(User, t.user_id)
+
+def membership(s, org_id, user, *roles) -> Member:
+    m = s.scalar(select(Member).where(Member.org_id == org_id, Member.user_id == user.id))
+    if not m:  # same answer for missing and foreign organizations
+        raise HTTPException(404, "Organization not found")
+    if roles and m.role not in roles:
+        raise HTTPException(403, "Not allowed")
+    return m
+
+def save(s, *rows, conflict="Already exists"):
+    try:
+        s.add_all(rows); s.commit()
+    except IntegrityError:
+        raise HTTPException(409, conflict)
+
+@app.get("/health")
+def health():
+    return {"status": "ok"}
+
+@app.post("/api/v1/auth/register", status_code=201)
+def register(body: Credentials, s=Depends(db)):
+    u = User(email=body.email.lower(), password=hash_password(body.password))
+    save(s, u, conflict="Email already registered")
+    return {"id": u.id, "email": u.email}
+
+@app.post("/api/v1/auth/login")
+def login(body: Credentials, s=Depends(db)):
+    u = s.scalar(select(User).where(User.email == body.email.lower()))
+    if not u or not check_password(body.password, u.password):
+        raise HTTPException(401, "Wrong email or password")
+    raw = new_token()
+    save(s, Token(user_id=u.id, digest=digest(raw), expires=time.time() + 86400))
+    return {"token": raw}
+
+@app.post("/api/v1/auth/logout", status_code=204)
+def logout(authorization: str = Header(""), user=Depends(current_user), s=Depends(db)):
+    s.delete(s.scalar(select(Token).where(Token.digest == digest(authorization.removeprefix("Bearer ")))))
+    s.commit()
+
+@app.get("/api/v1/me")
+def me(user=Depends(current_user), s=Depends(db)):
+    rows = s.execute(select(Org, Member.role).join(Member, Member.org_id == Org.id).where(Member.user_id == user.id))
+    return {"email": user.email, "organizations": [{"id": o.id, "slug": o.slug, "role": r} for o, r in rows]}
+
+@app.post("/api/v1/organizations", status_code=201)
+def create_org(body: NewOrg, user=Depends(current_user), s=Depends(db)):
+    o = Org(name=body.name, slug=body.slug)
+    try:
+        s.add(o); s.flush()
+    except IntegrityError:
+        raise HTTPException(409, "Slug taken")
+    save(s, Member(org_id=o.id, user_id=user.id, role="owner"), Audit(org_id=o.id, actor_id=user.id, action="organization.created"))
+    return {"id": o.id, "slug": o.slug}
+
+@app.get("/api/v1/organizations/{org_id}/members")
+def members(org_id: str, user=Depends(current_user), s=Depends(db)):
+    membership(s, org_id, user)
+    rows = s.execute(select(User.email, Member.role).join(Member, Member.user_id == User.id).where(Member.org_id == org_id))
+    return [{"email": e, "role": r} for e, r in rows]
+
+@app.post("/api/v1/organizations/{org_id}/invitations", status_code=201)
+def invite(org_id: str, body: NewInvite, user=Depends(current_user), s=Depends(db)):
+    m = membership(s, org_id, user, "owner", "admin")
+    if body.role == "admin" and m.role != "owner":
+        raise HTTPException(403, "Only owners can invite admins")
+    raw = new_token()
+    save(s, Invite(org_id=org_id, email=body.email.lower(), role=body.role, digest=digest(raw), expires=time.time() + 7 * 86400),
+         Audit(org_id=org_id, actor_id=user.id, action="member.invited"))
+    return {"token": raw}  # shown once; no email provider yet
+
+@app.post("/api/v1/invitations/accept")
+def accept(body: Accept, user=Depends(current_user), s=Depends(db)):
+    i = s.scalar(select(Invite).where(Invite.digest == digest(body.token)).with_for_update())
+    if not i or i.used or i.expires < time.time() or i.email != user.email:
+        raise HTTPException(404, "Invitation not found")
+    i.used = True
+    save(s, Member(org_id=i.org_id, user_id=user.id, role=i.role), Audit(org_id=i.org_id, actor_id=user.id, action="member.joined"), conflict="Already a member")
+    return {"organization_id": i.org_id, "role": i.role}
+
+@app.get("/api/v1/organizations/{org_id}/audit")
+def audit(org_id: str, user=Depends(current_user), s=Depends(db)):
+    membership(s, org_id, user, "owner", "admin")
+    return [{"action": a.action, "actor_id": a.actor_id, "at": a.created_at} for a in s.scalars(select(Audit).where(Audit.org_id == org_id).order_by(Audit.created_at))]
