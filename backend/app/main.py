@@ -4,12 +4,11 @@ from fastapi import Depends, FastAPI, Header, HTTPException
 from pydantic import BaseModel, EmailStr, Field
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
-from .db import Audit, Base, Invite, Member, Org, Session, Token, User, engine
+from .db import Audit, Invite, Member, Org, Token, User
 from .agents import router as agents
 from .deps import current_user, db, membership, save
 from .security import check_password, digest, hash_password, new_token
 
-Base.metadata.create_all(engine)
 app = FastAPI(title="AgentForge", version="0.2.0")
 app.include_router(agents)
 

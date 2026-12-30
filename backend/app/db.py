@@ -1,6 +1,6 @@
 import os, uuid
 from datetime import datetime, timezone
-from sqlalchemy import ForeignKey, ForeignKeyConstraint, UniqueConstraint, create_engine, event
+from sqlalchemy import ForeignKey, ForeignKeyConstraint, UniqueConstraint, create_engine, event, DateTime
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, sessionmaker
 
 engine = create_engine(os.getenv("DATABASE_URL", "sqlite:///./agentforge.db"))
@@ -13,7 +13,7 @@ class Base(DeclarativeBase): pass
 
 class Row:
     id: Mapped[str] = mapped_column(primary_key=True, default=uid)
-    created_at: Mapped[datetime] = mapped_column(default=now)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
 
 class User(Row, Base):
     __tablename__ = "users"

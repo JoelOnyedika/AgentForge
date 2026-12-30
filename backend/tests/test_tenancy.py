@@ -1,5 +1,3 @@
-import os, tempfile
-os.environ["DATABASE_URL"] = f"sqlite:///{tempfile.mkdtemp()}/t.db"
 from fastapi.testclient import TestClient
 from app.main import app
 
