@@ -3,7 +3,10 @@ from datetime import datetime, timezone
 from sqlalchemy import ForeignKey, ForeignKeyConstraint, UniqueConstraint, create_engine, event, DateTime
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, sessionmaker
 
-engine = create_engine(os.getenv("DATABASE_URL", "sqlite:///./agentforge.db"))
+url = os.getenv("DATABASE_URL", "sqlite:///./agentforge.db")
+if url.startswith("postgresql://"):  # hosts hand out this form
+    url = url.replace("postgresql://", "postgresql+psycopg://", 1)
+engine = create_engine(url, pool_pre_ping=True)
 Session = sessionmaker(engine, expire_on_commit=False)
 
 def uid(): return str(uuid.uuid4())
@@ -79,3 +82,25 @@ def _immutable(*_):
 
 event.listen(AgentVersion, "before_update", _immutable)
 event.listen(AgentVersion, "before_delete", _immutable)
+
+class Credential(Row, Base):
+    __tablename__ = "provider_credentials"
+    __table_args__ = (UniqueConstraint("org_id", "provider"),)
+    org_id: Mapped[str] = mapped_column(ForeignKey("organizations.id"))
+    provider: Mapped[str]
+    secret: Mapped[str]
+
+class Run(Row, Base):
+    __tablename__ = "runs"
+    __table_args__ = (ForeignKeyConstraint(["org_id", "agent_id"], ["agents.org_id", "agents.id"]),)
+    org_id: Mapped[str]
+    agent_id: Mapped[str]
+    user_id: Mapped[str] = mapped_column(ForeignKey("users.id"))
+    version: Mapped[int]
+    status: Mapped[str]
+    input: Mapped[str]
+    output: Mapped[str] = mapped_column(default="")
+    error: Mapped[str] = mapped_column(default="")
+    input_tokens: Mapped[int] = mapped_column(default=0)
+    output_tokens: Mapped[int] = mapped_column(default=0)
+    latency_ms: Mapped[int] = mapped_column(default=0)

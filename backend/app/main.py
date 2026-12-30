@@ -1,16 +1,18 @@
 import time
 from typing import Literal
-from fastapi import Depends, FastAPI, Header, HTTPException
+from fastapi import Depends, FastAPI, HTTPException
 from pydantic import BaseModel, EmailStr, Field
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from .db import Audit, Invite, Member, Org, Token, User
 from .agents import router as agents
-from .deps import current_user, db, membership, save
+from .runs import router as runs
+from .deps import current_token, current_user, db, membership, save
 from .security import check_password, digest, hash_password, new_token
 
-app = FastAPI(title="AgentForge", version="0.2.0")
+app = FastAPI(title="AgentForge", version="0.3.0")
 app.include_router(agents)
+app.include_router(runs)
 
 class Credentials(BaseModel):
     email: EmailStr
@@ -47,8 +49,8 @@ def login(body: Credentials, s=Depends(db)):
     return {"token": raw}
 
 @app.post("/api/v1/auth/logout", status_code=204)
-def logout(authorization: str = Header(""), user=Depends(current_user), s=Depends(db)):
-    s.delete(s.scalar(select(Token).where(Token.digest == digest(authorization.removeprefix("Bearer ")))))
+def logout(token: str = Depends(current_token), user=Depends(current_user), s=Depends(db)):
+    s.delete(s.scalar(select(Token).where(Token.digest == digest(token))))
     s.commit()
 
 @app.get("/api/v1/me")

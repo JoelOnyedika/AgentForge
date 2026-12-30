@@ -9,4 +9,6 @@ POLICY = {
     "audit.read": MANAGERS,
     "agent.read": ALL,
     "agent.write": BUILDERS,
+    "agent.run": BUILDERS,
+    "provider.write": MANAGERS,
 }

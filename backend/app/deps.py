@@ -1,5 +1,6 @@
 import time
-from fastapi import Depends, Header, HTTPException
+from fastapi import Depends, HTTPException
+from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from .db import Member, Session, Token, User
@@ -10,8 +11,13 @@ def db():
     with Session() as s:
         yield s
 
-def current_user(authorization: str = Header(""), s=Depends(db)) -> User:
-    t = s.scalar(select(Token).where(Token.digest == digest(authorization.removeprefix("Bearer "))))
+bearer = HTTPBearer(auto_error=False)
+
+def current_token(c: HTTPAuthorizationCredentials | None = Depends(bearer)) -> str:
+    return c.credentials if c else ""
+
+def current_user(token: str = Depends(current_token), s=Depends(db)) -> User:
+    t = s.scalar(select(Token).where(Token.digest == digest(token)))
     if not t or t.expires < time.time():
         raise HTTPException(401, "Not signed in")
     return s.get(User, t.user_id)
