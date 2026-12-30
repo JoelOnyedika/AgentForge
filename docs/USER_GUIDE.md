@@ -34,6 +34,12 @@ Upload `.txt` or `.md` files. For each question, AgentForge picks up to four pas
 - Changes take effect immediately, without publishing.
 - The passages are sent to your model provider along with your question.
 
+## Tools from MCP servers
+
+Owners and admins can connect an MCP server under **Tools & MCP**: enter its public `https` address and, if it needs one, a token. Press **Discover tools**, then tick the ones you trust. Ticked tools appear when you create a new agent. Unticking one stops every agent from using it. Only the Streamable HTTP transport is supported.
+
+A tool can change things in the outside world, and anyone who can run the agent can cause it to be called, including people using an API key. There is no confirmation step, so approve with care.
+
 ## Evaluations
 
 Write up to eight tests, one per line:

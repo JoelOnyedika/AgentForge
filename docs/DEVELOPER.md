@@ -14,6 +14,7 @@
       tools.py        built-in tools
       knowledge.py    documents and search
       evals.py        evaluations
+      mcp.py          MCP servers, approval, per-run toolbox
       keys.py         agent API keys and /invoke
     backend/migrations/  Alembic
     backend/tests/
@@ -64,6 +65,10 @@ The variables are read from the environment; `.env` files are not loaded.
 
 Runs are synchronous. A crash mid-run leaves the row as `running`.
 
+## MCP
+
+`mcp.py` uses the official Python SDK. URLs must be public `https`, and redirects are not followed. The address check happens before the connection, so DNS rebinding is still possible: restrict outbound network access if untrusted users can add servers. A changed tool definition loses its approval. `MCP_ALLOW_PRIVATE=1` allows local servers for development only.
+
 ## Changing the database
 
     alembic upgrade head
@@ -89,4 +94,4 @@ See the README. The API runs on AWS Lambda (`template.yaml`), the database on Su
 
 ## Known gaps
 
-MCP, embeddings and PDF upload, streaming, background jobs, password reset and email verification, database-level version protection, a threat model, backups and browser tests.
+Confirmation before tool calls, embeddings and PDF upload, streaming, background jobs, password reset and email verification, database-level version protection, a threat model, backups and browser tests.

@@ -1,22 +1,23 @@
 <!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>AgentForge</title><link rel="stylesheet" href="style.css">
-<header><b>⚒ AgentForge</b><select id="org" hidden aria-label="Organization"></select><button id="logout" class="ghost" hidden>Log out</button></header>
+<header><b class="logo">AgentForge</b><select id="org" hidden aria-label="Organization"></select><button id="logout" class="ghost" hidden>Log out</button></header>
 <p id="msg" role="status"></p>
-<form id="auth" class="card"><h1>Build AI agents for your team</h1>
-<input name="email" type="email" placeholder="Email" required><input name="password" type="password" minlength="10" placeholder="Password (10+ characters)" required>
-<button value="login">Log in</button><button value="register" class="ghost">Create account</button></form>
+<div id="auth-wrap"><div class="hero"><h1>Forge agents that <em>actually work</em>.</h1><p>Your models, your documents, your tools. Every run traced, every tenant isolated.</p>
+<ul><li>Groq, Grok, OpenAI and Claude</li><li>MCP tools you approve one by one</li><li>Versioned agents, evaluations and API keys</li></ul></div>
+<form id="auth" class="card"><h2>Welcome</h2><input name="email" type="email" placeholder="Email" required><input name="password" type="password" minlength="10" placeholder="Password (10+ characters)" required>
+<button value="login">Log in</button><button value="register" class="ghost">Create account</button></form></div>
 <div id="app" hidden>
-<aside class="card"><h3>Agents</h3><select id="agent" size="5" aria-label="Agents"></select>
-<details><summary>New agent</summary><form id="newAgent"><input name="name" placeholder="Name" required>
+<aside class="card"><h3>Your agents</h3><select id="agent" hidden></select><div id="cards"></div>
+<details><summary>+ New agent</summary><form id="newAgent"><input name="name" placeholder="Name" required>
 <input name="model" value="groq:openai/gpt-oss-120b" required aria-label="Model as provider:model">
-<textarea name="instructions" placeholder="Instructions" required></textarea>
-<label><input type="checkbox" name="useTools"> Calculator and clock</label><button>Create and publish</button></form></details>
+<textarea name="instructions" placeholder="Instructions" required></textarea><fieldset id="toolChoices"></fieldset><button>Create and publish</button></form></details>
 <details><summary>Workspace</summary><form id="newOrg"><input name="name" placeholder="New organization" required minlength="2"><button>Create</button></form>
 <form id="key"><select name="provider"><option value="groq">Groq</option><option value="xai">Grok (xAI)</option><option value="openai">OpenAI</option><option value="anthropic">Claude</option></select>
 <input name="api_key" type="password" placeholder="Provider API key" required minlength="8"><button>Save key</button></form></details></aside>
-<main class="card"><nav><button data-tab="chat">Chat</button><button data-tab="docs">Knowledge</button><button data-tab="evals">Evaluations</button><button data-tab="api">API</button></nav>
-<section id="chat"><pre id="out"></pre><form id="run"><textarea name="message" placeholder="Message your agent" required></textarea><button>Send</button></form><button id="fresh" class="ghost">New conversation</button></section>
-<section id="docs" hidden><p>Upload .txt or .md files the agent can search.</p><input id="doc" type="file" accept=".txt,.md"><ul id="docList"></ul></section>
-<section id="evals" hidden><p>One test per line, as <code>question | text the answer must contain</code> (up to 8).</p><form id="suite"><textarea name="cases" rows="5" required></textarea><button>Run tests</button></form><pre id="report"></pre></section>
+<main class="card"><nav><button data-tab="chat">Playground</button><button data-tab="docs">Knowledge</button><button data-tab="tools">Tools &amp; MCP</button><button data-tab="evals">Evaluations</button><button data-tab="api">API</button></nav>
+<section id="chat"><div id="out" aria-live="polite"></div><form id="run"><textarea name="message" rows="2" placeholder="Message your agent…" required></textarea><button>Send</button></form><button id="fresh" class="ghost">New conversation</button></section>
+<section id="docs" hidden><label class="drop">Upload a .txt or .md file for this agent<input id="doc" type="file" accept=".txt,.md"></label><ul id="docList"></ul></section>
+<section id="tools" hidden><p>Connect an MCP server, then approve each tool before any agent can use it.</p><form id="newServer"><input name="name" placeholder="Server name" required><input name="url" type="url" placeholder="https://example.com/mcp" required><input name="token" type="password" placeholder="Bearer token (optional)"><button>Connect</button></form><div id="servers"></div></section>
+<section id="evals" hidden><p>One test per line: <code>question | text the answer must contain</code></p><form id="suite"><textarea name="cases" rows="5" required></textarea><button>Run tests</button></form><pre id="report"></pre></section>
 <section id="api" hidden><button id="apiKey">Create API key</button><pre id="secret"></pre><ul id="keyList"></ul></section></main></div>
 <script src="config.js"></script><script src="app.js"></script></html>

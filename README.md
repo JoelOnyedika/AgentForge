@@ -71,6 +71,7 @@ Set `TEST_DATABASE_URL` to run against PostgreSQL. **The tests wipe that databas
 - Runs with Groq, xAI Grok, OpenAI and Claude, using each organization's own encrypted key
 - Run history with status, tokens and latency
 - Text and Markdown documents per agent, searched by keyword and passed to the model as sources
+- MCP servers over Streamable HTTP, with per-tool approval
 - Built-in calculator and clock tools, with each call recorded on the run
 - Conversations that remember the last 10 turns
 - Per-agent API keys (revocable, stored hashed), limited to about 20 calls a minute

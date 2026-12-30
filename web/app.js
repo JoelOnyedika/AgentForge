@@ -36,14 +36,46 @@ async function refresh() {
   const keys = await api(agent() + "/keys").catch(() => []);
   list($("keyList"), keys.filter(k => !k.revoked), k => k.name + " · " + k.created_at.slice(0, 10), k => api(org() + "/keys/" + k.id, null, "DELETE"));
 }
+function bubble(text, mine, trace) {
+  const d = document.createElement("div"); d.className = "bubble" + (mine ? " me" : ""); d.textContent = text;
+  if (trace) { const t = document.createElement("details"); t.className = "trace"; const h = document.createElement("summary"); h.textContent = trace[0]; t.append(h, trace[1]); d.append(t); }
+  $("out").append(d); $("out").scrollTop = $("out").scrollHeight;
+}
+function cards(items) {
+  $("cards").replaceChildren(...items.map(a => {
+    const b = document.createElement("button"), m = document.createElement("small");
+    b.textContent = a.name; m.textContent = a.model; b.append(m); b.className = a.id === $("agent").value ? "on" : "";
+    b.onclick = () => guard(async () => { $("agent").value = a.id; cards(items); await refresh(); });
+    return b;
+  }));
+}
+async function tools() {
+  if (!$("org").value) return;
+  $("toolChoices").replaceChildren(...(await api(org() + "/tools")).map(t => {
+    const l = document.createElement("label"), c = document.createElement("input"); c.type = "checkbox"; c.name = "tool"; c.value = t.id; l.append(c, t.label); return l;
+  }));
+  const servers = await api(org() + "/mcp").catch(() => []);
+  $("servers").replaceChildren(...servers.map(v => {
+    const box = document.createElement("div"), h = document.createElement("h4"), find = document.createElement("button");
+    h.textContent = v.name + " · " + v.url; find.textContent = "Discover tools"; find.className = "ghost";
+    find.onclick = () => guard(async () => { await api(org() + "/mcp/" + v.id + "/discover", {}); await tools(); }, find);
+    box.append(h, find, ...v.tools.map(t => {
+      const l = document.createElement("label"), c = document.createElement("input"); c.type = "checkbox"; c.checked = t.approved;
+      c.onchange = () => guard(async () => { await api(org() + "/mcp/tools/" + t.id, {approved: c.checked}, "PUT"); await tools(); });
+      l.style.display = "block"; l.append(c, t.name + ": " + t.description); return l;
+    }));
+    return box;
+  }));
+}
 async function agents(selected) {
-  fill($("agent"), $("org").value ? (await api(org() + "/agents")).filter(a => !a.archived) : [], a => a.name);
-  $("agent").value = selected || $("agent").options[0]?.value || ""; await refresh();
+  const items = $("org").value ? (await api(org() + "/agents")).filter(a => !a.archived) : [];
+  fill($("agent"), items, a => a.name);
+  $("agent").value = selected || $("agent").options[0]?.value || ""; cards(items); await refresh(); await tools();
 }
 async function load(selected) {
   const me = await api("/me");
   fill($("org"), me.organizations, o => o.slug); if (selected) $("org").value = selected;
-  $("auth").hidden = true; $("app").hidden = $("org").hidden = $("logout").hidden = false;
+  $("auth-wrap").hidden = true; $("app").hidden = $("org").hidden = $("logout").hidden = false;
   await agents();
 }
 function tab(name) {
@@ -62,17 +94,19 @@ on("org", "change", () => agents());
 on("agent", "change", refresh);
 on("key", "submit", async f => { await api(org() + "/providers/" + f.provider, {api_key: f.api_key}, "PUT"); $("key").reset(); });
 on("newAgent", "submit", async f => {
-  const a = await api(org() + "/agents", {...f, tools: f.useTools ? ["calculator", "current_time"] : []});
+  const a = await api(org() + "/agents", {...f, tools: [...document.querySelectorAll("[name=tool]:checked")].map(c => c.value)});
   await api(org() + "/agents/" + a.id + "/publish", {}); $("newAgent").reset(); await agents(a.id);
 });
 on("run", "submit", async f => {
-  const r = await api(agent() + "/run", {...f, conversation_id: conversation});
+  const path = agent() + "/run";
+  bubble(f.message, true); $("run").reset();
+  const r = await api(path, {...f, conversation_id: conversation});
   conversation = r.conversation_id;
-  const used = r.tool_calls.length ? "Used: " + r.tool_calls.map(c => c.tool).join(", ") + "\n" : "";
-  const from = r.sources.length ? "\nSources searched: " + r.sources.join(", ") : "";
-  $("out").textContent += "You: " + f.message + "\n" + used + (r.status === "completed" ? "Agent: " + r.output : "Error: " + r.error) + from + "\n\n";
-  $("run").reset();
+  const detail = [...r.tool_calls.map(c => `Tool ${c.tool}: ${c.result.slice(0, 200)}`), r.sources.length ? "Searched: " + r.sources.join(", ") : ""].filter(Boolean).join("\n");
+  bubble(r.status === "completed" ? r.output : "Error: " + r.error, false,
+    [`v${r.version} · ${r.latency_ms} ms · ${r.input_tokens + r.output_tokens} tokens · ${r.tool_calls.length} tool calls`, detail || "No tools or documents used."]);
 });
+on("newServer", "submit", async f => { await api(org() + "/mcp", f); $("newServer").reset(); await tools(); });
 on("fresh", "click", async () => { conversation = null; $("out").textContent = ""; });
 on("doc", "change", async () => {
   const file = $("doc").files[0];
