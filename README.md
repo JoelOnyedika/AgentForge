@@ -11,16 +11,21 @@ cd backend
 python -m venv .venv
 source .venv/bin/activate        # Windows: .venv\Scripts\activate
 pip install -r requirements.txt
+alembic upgrade head
 uvicorn app.main:app --reload
 ```
 
-Open http://127.0.0.1:8000/docs for the interactive API. SQLite is used by default; set `DATABASE_URL` to use PostgreSQL (untested so far).
+Open http://127.0.0.1:8000/docs for the interactive API. SQLite is used by default; set `DATABASE_URL` (`postgresql+psycopg://user:password@host/db`) to use PostgreSQL.
+
+With Docker: `docker compose up --build` (the Compose setup has not been run yet).
 
 ## Test
 
 ```bash
 cd backend && python -m pytest
 ```
+
+Set `TEST_DATABASE_URL` to run against PostgreSQL. **The tests wipe that database.**
 
 ## What works
 
@@ -32,6 +37,6 @@ cd backend && python -m pytest
 
 ## Roadmap
 
-1. Finish foundation: PostgreSQL with pgvector, Alembic, Compose, CI
+1. Finish foundation: pgvector, CI, verify Compose
 2. Finish identity: password reset, email verification, rate limiting, web UI
 3. Agent web UI, runtime, tools and MCP, RAG, publishing, evaluations, hardening
