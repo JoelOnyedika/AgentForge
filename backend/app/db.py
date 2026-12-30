@@ -1,12 +1,18 @@
 import os, uuid
 from datetime import datetime, timezone
 from sqlalchemy import ForeignKey, ForeignKeyConstraint, UniqueConstraint, create_engine, event, DateTime
+from sqlalchemy.pool import NullPool
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, sessionmaker
 
 url = os.getenv("DATABASE_URL", "sqlite:///./agentforge.db")
 if url.startswith("postgresql://"):  # hosts hand out this form
     url = url.replace("postgresql://", "postgresql+psycopg://", 1)
-engine = create_engine(url, pool_pre_ping=True)
+options = {"pool_pre_ping": True}
+if url.startswith("postgresql"):
+    options["connect_args"] = {"prepare_threshold": None}  # works with Supabase's transaction pooler
+    if os.getenv("AWS_LAMBDA_FUNCTION_NAME"):
+        options = {"connect_args": options["connect_args"], "poolclass": NullPool}
+engine = create_engine(url, **options)
 Session = sessionmaker(engine, expire_on_commit=False)
 
 def uid(): return str(uuid.uuid4())

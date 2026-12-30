@@ -1,6 +1,7 @@
-import time
+import os, time
 from typing import Literal
 from fastapi import Depends, FastAPI, HTTPException
+from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, EmailStr, Field
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
@@ -13,6 +14,8 @@ from .security import check_password, digest, hash_password, new_token
 app = FastAPI(title="AgentForge", version="0.3.0")
 app.include_router(agents)
 app.include_router(runs)
+app.add_middleware(CORSMiddleware, allow_origins=[o for o in os.getenv("WEB_ORIGIN", "").split(",") if o],
+                   allow_methods=["*"], allow_headers=["Authorization", "Content-Type"])
 
 class Credentials(BaseModel):
     email: EmailStr
@@ -28,6 +31,11 @@ class NewInvite(BaseModel):
 
 class Accept(BaseModel):
     token: str
+
+@app.get("/health/db")
+def health_db(s=Depends(db)):
+    s.execute(select(1))
+    return {"status": "ok"}
 
 @app.get("/health")
 def health():

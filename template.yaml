@@ -1,0 +1,24 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Transform: AWS::Serverless-2016-10-31
+Parameters:
+  DatabaseUrl: {Type: String, NoEcho: true}
+  EncryptionKey: {Type: String, NoEcho: true, MinLength: 32}
+  WebOrigin: {Type: String, Default: ""}
+Resources:
+  Api:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: build/
+      Handler: app.lambda_handler.handler
+      Runtime: python3.12
+      MemorySize: 512
+      Timeout: 75
+      FunctionUrlConfig: {AuthType: NONE}
+      Environment:
+        Variables:
+          DATABASE_URL: !Ref DatabaseUrl
+          ENCRYPTION_KEY: !Ref EncryptionKey
+          WEB_ORIGIN: !Ref WebOrigin
+Outputs:
+  ApiUrl:
+    Value: !GetAtt ApiUrl.FunctionUrl

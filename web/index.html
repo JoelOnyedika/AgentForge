@@ -1,0 +1,76 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>AgentForge</title>
+<style>
+:root{color-scheme:light dark}body{font:16px system-ui;max-width:34rem;margin:auto;padding:1rem}
+input,select,textarea,button{font:inherit;width:100%;box-sizing:border-box;padding:.6rem;margin:.25rem 0;border-radius:.5rem;border:1px solid #888}
+button{background:#4f46e5;color:#fff;border:0}pre{white-space:pre-wrap;overflow-wrap:anywhere}[hidden]{display:none}
+</style>
+<h1>AgentForge</h1><p id="msg" role="status"></p>
+<form id="auth"><input name="email" type="email" placeholder="Email" required>
+<input name="password" type="password" minlength="10" placeholder="Password (10+ characters)" required>
+<button value="login">Log in</button><button value="register">Create account</button></form>
+<main id="app" hidden>
+<h2>Organization</h2><select id="org"></select>
+<form id="newOrg"><input name="name" placeholder="New organization name" required minlength="2"><button>Create organization</button></form>
+<h2>Provider key</h2><form id="key"><select name="provider"><option>groq</option><option>openai</option><option>anthropic</option><option>xai</option></select>
+<input name="api_key" type="password" placeholder="API key" required minlength="8"><button>Save key</button></form>
+<h2>Agent</h2><select id="agent"></select>
+<form id="newAgent"><input name="name" placeholder="Agent name" required><input name="model" value="groq:openai/gpt-oss-120b" required>
+<textarea name="instructions" placeholder="Instructions" required></textarea><button>Create and publish</button></form>
+<h2>Chat</h2><form id="run"><textarea name="message" placeholder="Message" required></textarea><button>Send</button></form><pre id="out"></pre>
+<button id="logout">Log out</button></main>
+<script src="config.js"></script>
+<script>
+const $ = id => document.getElementById(id);
+let token = sessionStorage.getItem("token") || "";
+async function api(path, body, method) {
+  const r = await fetch(API_URL + "/api/v1" + path, {
+    method: method || (body ? "POST" : "GET"),
+    headers: {"Content-Type": "application/json", ...(token && {Authorization: "Bearer " + token})},
+    body: body && JSON.stringify(body)});
+  const d = r.status === 204 ? {} : await r.json().catch(() => ({}));
+  if (!r.ok) throw Error(typeof d.detail === "string" ? d.detail : "Check your input (" + r.status + ")");
+  return d;
+}
+const org = () => { if (!$("org").value) throw Error("Create an organization first"); return "/organizations/" + $("org").value; };
+const fill = (el, items, label) => el.replaceChildren(...items.map(i => new Option(label(i), i.id)));
+async function agents() {
+  fill($("agent"), $("org").value ? (await api(org() + "/agents")).filter(a => !a.archived) : [], a => a.name);
+}
+async function load() {
+  const me = await api("/me");
+  fill($("org"), me.organizations, o => o.slug);
+  $("auth").hidden = true; $("app").hidden = false;
+  await agents();
+}
+function on(id, event, fn) {
+  $(id).addEventListener(event, async e => {
+    e.preventDefault(); $("msg").textContent = "Working…";
+    const button = e.submitter; if (button) button.disabled = true;
+    try { await fn(e.target.tagName === "FORM" ? Object.fromEntries(new FormData(e.target)) : {}, e); $("msg").textContent = "Done"; }
+    catch (err) { $("msg").textContent = err.message; }
+    finally { if (button) button.disabled = false; }
+  });
+}
+on("auth", "submit", async (f, e) => {
+  if (e.submitter.value === "register") await api("/auth/register", f);
+  token = (await api("/auth/login", f)).token; sessionStorage.setItem("token", token); await load();
+});
+on("newOrg", "submit", async f => {
+  const slug = (f.name.toLowerCase().replace(/[^a-z0-9]+/g, "-").slice(0, 30) + "-" + Date.now().toString(36).slice(-5));
+  const o = await api("/organizations", {name: f.name, slug}); await load(); $("org").value = o.id; await agents();
+});
+on("org", "change", agents);
+on("key", "submit", async f => { await api(org() + "/providers/" + f.provider, {api_key: f.api_key}, "PUT"); $("key").reset(); });
+on("newAgent", "submit", async f => {
+  const a = await api(org() + "/agents", f);
+  await api(org() + "/agents/" + a.id + "/publish", {}); await agents(); $("agent").value = a.id;
+});
+on("run", "submit", async f => {
+  if (!$("agent").value) throw Error("Create an agent first");
+  const r = await api(org() + "/agents/" + $("agent").value + "/run", f);
+  $("out").textContent = r.status === "completed" ? r.output : r.error;
+});
+on("logout", "click", async () => { await api("/auth/logout", {}).catch(() => {}); sessionStorage.clear(); location.reload(); });
+if (token) load().catch(() => { sessionStorage.clear(); token = ""; });
+</script></html>

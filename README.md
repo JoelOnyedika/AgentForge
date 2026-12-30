@@ -2,7 +2,7 @@
 
 Multi-tenant, self-hostable platform for building and running AI agents.
 
-**Status: early development.** The backend for identity, tenancy, agents and single-message runs works. Tools, RAG, API keys, evaluations and the web UI are not built yet.
+**Status: early development.** The backend for identity, tenancy, agents and single-message runs works. Tools, RAG, API keys, evaluations are not built yet; the web UI is a basic first version.
 
 ## Run it (Python 3.11+)
 
@@ -19,14 +19,19 @@ Open http://127.0.0.1:8000/docs for the interactive API. SQLite is used by defau
 
 With Docker: `docker compose up --build` (the Compose setup has not been run yet).
 
-## Deploy free (works from a phone)
+## Deploy free (AWS Lambda, Supabase, Cloudflare Pages)
 
-1. At neon.com create a project and copy its connection string.
-2. At render.com choose New, then Blueprint, and pick this repository.
-3. Paste the connection string as `DATABASE_URL`. `ENCRYPTION_KEY` is generated for you.
-4. Open `https://<your-service>.onrender.com/docs`.
+None of this has been deployed yet.
 
-The free service sleeps after 15 idle minutes and takes about a minute to wake. This deployment has not been tried yet, and there is no rate limiting, so treat it as a demo.
+1. **Supabase:** create a project. Copy the *transaction pooler* connection string (port 6543), with your database password in it.
+2. **AWS:** choose the **Paid plan** (the Free plan closes the account after 6 months). Lambda's always-free allowance covers light use, but you can be billed above it, so set a budget alert. Create an IAM user with an access key. `AdministratorAccess` is the quick route and is very powerful, so never share the key.
+3. **GitHub** → Settings → Secrets and variables → Actions. Secrets: `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `DATABASE_URL`, `ENCRYPTION_KEY` (32+ random characters).
+4. Actions → **Deploy API** → Run workflow. The log prints the API URL.
+5. Put that URL in `web/config.js`, and save it as the Actions variable `API_URL`.
+6. **Cloudflare Pages:** connect this repository, leave the build command empty, output directory `web`.
+7. Save your Pages address as the Actions variable `WEB_ORIGIN`, then run **Deploy API** again.
+
+Supabase pauses idle free projects, so a daily job calls the API once `API_URL` is set.
 
 ## Try an agent (in /docs)
 
@@ -60,4 +65,4 @@ Set `TEST_DATABASE_URL` to run against PostgreSQL. **The tests wipe that databas
 
 1. Finish foundation: pgvector, CI, verify Compose
 2. Finish identity: password reset, email verification, rate limiting, web UI
-3. Web UI, streaming and conversations, tools and MCP, RAG, publishing, evaluations, hardening
+3. Fuller web UI, streaming and conversations, tools and MCP, RAG, publishing, evaluations, hardening
