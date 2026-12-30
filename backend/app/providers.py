@@ -1,4 +1,6 @@
+import json
 import httpx
+from . import tools as registry
 
 OPENAI_STYLE = {
     "openai": "https://api.openai.com/v1",
@@ -6,33 +8,71 @@ OPENAI_STYLE = {
     "xai": "https://api.x.ai/v1",
 }
 NAMES = (*OPENAI_STYLE, "anthropic")
+MAX_STEPS = 5
 
 class ProviderError(Exception):
     pass
 
-def complete(provider, key, model, system, message, temperature, history=()):
-    """Return (text, input_tokens, output_tokens)."""
+def _post(provider, url, headers, body):
+    r = httpx.post(url, headers=headers, json=body, timeout=60)
+    if r.status_code != 200:
+        # the provider's body is not passed on: it can echo parts of the key
+        raise ProviderError(f"{provider} returned HTTP {r.status_code}")
+    return r.json()
+
+def complete(provider, key, model, system, message, temperature, history=(), tools=()):
+    """Run the model and its tool calls. Returns (text, input_tokens, output_tokens, calls)."""
     turns = [*history, {"role": "user", "content": message}]
-    if provider == "anthropic":
+    claude = provider == "anthropic"
+    tokens_in = tokens_out = 0
+    calls = []
+
+    def use(name, args):
+        result = registry.call(name, args, tools)
+        calls.append({"tool": name, "arguments": args, "result": result})
+        return result
+
+    if claude:
         url = "https://api.anthropic.com/v1/messages"
         headers = {"x-api-key": key, "anthropic-version": "2023-06-01"}
         body = {"model": model, "max_tokens": 2048, "system": system, "messages": turns}
+        if tools:
+            body["tools"] = [{"name": s["name"], "description": s["description"], "input_schema": s["parameters"]}
+                             for s in map(registry.schema, tools)]
     else:
         url = f"{OPENAI_STYLE[provider]}/chat/completions"
         headers = {"Authorization": f"Bearer {key}"}
-        body = {"model": model, "messages": [{"role": "system", "content": system}, *turns]}
+        turns.insert(0, {"role": "system", "content": system})
+        body = {"model": model, "messages": turns}
         if provider != "openai":  # some OpenAI models reject a custom temperature
             body["temperature"] = temperature
+        if tools:
+            body["tools"] = [{"type": "function", "function": registry.schema(t)} for t in tools]
     try:
-        r = httpx.post(url, headers=headers, json=body, timeout=60)
-        if r.status_code != 200:
-            # the provider's body is not passed on: it can echo parts of the key
-            raise ProviderError(f"{provider} returned HTTP {r.status_code}")
-        d = r.json()
-        if provider == "anthropic":
-            text = "".join(b.get("text", "") for b in d["content"])
-            return text, d["usage"]["input_tokens"], d["usage"]["output_tokens"]
-        u = d.get("usage") or {}
-        return d["choices"][0]["message"]["content"] or "", u.get("prompt_tokens", 0), u.get("completion_tokens", 0)
-    except (httpx.HTTPError, KeyError, IndexError, ValueError) as e:
+        for _ in range(MAX_STEPS):
+            d = _post(provider, url, headers, body)
+            u = d.get("usage") or {}
+            tokens_in += u.get("input_tokens" if claude else "prompt_tokens", 0)
+            tokens_out += u.get("output_tokens" if claude else "completion_tokens", 0)
+            if claude:
+                wanted = [b for b in d["content"] if b["type"] == "tool_use"]
+                if not wanted:
+                    text = "".join(b.get("text", "") for b in d["content"])
+                    return text, tokens_in, tokens_out, calls
+                turns.append({"role": "assistant", "content": d["content"]})
+                turns.append({"role": "user", "content": [
+                    {"type": "tool_result", "tool_use_id": b["id"], "content": use(b["name"], b["input"])} for b in wanted]})
+            else:
+                reply = d["choices"][0]["message"]
+                if not reply.get("tool_calls"):
+                    return reply.get("content") or "", tokens_in, tokens_out, calls
+                turns.append(reply)
+                for t in reply["tool_calls"]:
+                    try:
+                        args = json.loads(t["function"]["arguments"] or "{}")
+                    except ValueError:
+                        args = None
+                    turns.append({"role": "tool", "tool_call_id": t["id"], "content": use(t["function"]["name"], args)})
+    except (httpx.HTTPError, KeyError, IndexError, TypeError, ValueError) as e:
         raise ProviderError(f"{provider} request failed ({type(e).__name__})")
+    raise ProviderError("Too many tool steps")

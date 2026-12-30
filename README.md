@@ -68,6 +68,7 @@ Set `TEST_DATABASE_URL` to run against PostgreSQL. **The tests wipe that databas
 - Tenant isolation and an audit log
 - Runs with Groq, xAI Grok, OpenAI and Claude, using each organization's own encrypted key
 - Run history with status, tokens and latency
+- Built-in calculator and clock tools, with each call recorded on the run
 - Conversations that remember the last 10 turns
 - Per-agent API keys (revocable, stored hashed), limited to about 20 calls a minute
 - Agents: create, edit, publish numbered versions, archive (API only)

@@ -34,7 +34,7 @@ def set_key(org_id: str, provider: str, body: Key, user=Depends(current_user), s
     save(s, c, Audit(org_id=org_id, actor_id=user.id, action=f"provider.{provider}.key_set"))
 
 def view(r: Run):
-    keys = ("id", "conversation_id", "version", "status", "input", "output", "error", "input_tokens", "output_tokens", "latency_ms", "created_at")
+    keys = ("id", "conversation_id", "version", "status", "input", "output", "error", "input_tokens", "output_tokens", "latency_ms", "tool_calls", "created_at")
     return {k: getattr(r, k) for k in keys}
 
 @router.post("/agents/{agent_id}/run")
@@ -72,7 +72,7 @@ def execute(s, org_id, agent_id, body, user_id, api_key_id=None):
     save(s, r)  # commits, so no lock is held while the provider answers
     start = time.monotonic()
     try:
-        r.output, r.input_tokens, r.output_tokens = providers.complete(name, key, model, v.instructions, body.message, v.temperature, past)
+        r.output, r.input_tokens, r.output_tokens, r.tool_calls = providers.complete(name, key, model, v.instructions, body.message, v.temperature, past, v.tools)
         r.status = "completed"
     except providers.ProviderError as e:
         r.status, r.error = "failed", str(e)

@@ -1,17 +1,19 @@
 from fastapi import APIRouter, Depends, HTTPException
+from typing import Literal
 from pydantic import BaseModel, Field
 from sqlalchemy import func, select
 from .db import Agent, AgentVersion, Audit
 from .deps import current_user, db, membership, save
 
 router = APIRouter(prefix="/api/v1/organizations/{org_id}/agents", tags=["agents"])
-FIELDS = ("name", "instructions", "model", "temperature")
+FIELDS = ("name", "instructions", "model", "temperature", "tools")
 
 class Config(BaseModel):
     name: str = Field(min_length=1, max_length=80)
     instructions: str = Field(min_length=1, max_length=20000)
     model: str = Field(min_length=1, max_length=100)
     temperature: float = Field(0.7, ge=0, le=2)
+    tools: list[Literal["calculator", "current_time"]] = Field(default_factory=list, max_length=2)
 
 def view(a):
     return {"id": a.id, "archived": a.archived, **{f: getattr(a, f) for f in FIELDS}}
@@ -53,7 +55,7 @@ def publish(org_id: str, agent_id: str, user=Depends(current_user), s=Depends(db
     membership(s, org_id, user, "agent.write")
     a = find(s, org_id, agent_id, editable=True)
     n = (s.scalar(select(func.max(AgentVersion.number)).where(AgentVersion.agent_id == a.id)) or 0) + 1
-    v = AgentVersion(org_id=org_id, agent_id=a.id, number=n, instructions=a.instructions, model=a.model, temperature=a.temperature)
+    v = AgentVersion(org_id=org_id, agent_id=a.id, number=n, instructions=a.instructions, model=a.model, temperature=a.temperature, tools=list(a.tools))
     save(s, v, log(org_id, user, "agent.published"), conflict="Publish clashed, retry")
     return {"number": n}
 
@@ -62,7 +64,7 @@ def versions(org_id: str, agent_id: str, user=Depends(current_user), s=Depends(d
     membership(s, org_id, user, "agent.read")
     find(s, org_id, agent_id)
     q = select(AgentVersion).where(AgentVersion.org_id == org_id, AgentVersion.agent_id == agent_id).order_by(AgentVersion.number)
-    return [{f: getattr(v, f) for f in ("number", "instructions", "model", "temperature", "created_at")} for v in s.scalars(q)]
+    return [{f: getattr(v, f) for f in ("number", "instructions", "model", "temperature", "tools", "created_at")} for v in s.scalars(q)]
 
 @router.post("/{agent_id}/archive")
 def archive(org_id: str, agent_id: str, user=Depends(current_user), s=Depends(db)):

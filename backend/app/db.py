@@ -1,6 +1,6 @@
 import os, uuid
 from datetime import datetime, timezone
-from sqlalchemy import ForeignKey, ForeignKeyConstraint, UniqueConstraint, create_engine, event, DateTime
+from sqlalchemy import ForeignKey, ForeignKeyConstraint, UniqueConstraint, create_engine, event, DateTime, JSON
 from sqlalchemy.pool import NullPool
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, sessionmaker
 
@@ -70,6 +70,7 @@ class Agent(Row, Base):
     instructions: Mapped[str]
     model: Mapped[str]
     temperature: Mapped[float]
+    tools: Mapped[list] = mapped_column(JSON, default=list, server_default="[]")
     archived: Mapped[bool] = mapped_column(default=False)
 
 class AgentVersion(Row, Base):
@@ -82,6 +83,7 @@ class AgentVersion(Row, Base):
     instructions: Mapped[str]
     model: Mapped[str]
     temperature: Mapped[float]
+    tools: Mapped[list] = mapped_column(JSON, default=list, server_default="[]")
 
 def _immutable(*_):
     raise RuntimeError("Published versions are immutable")
@@ -110,6 +112,7 @@ class Run(Row, Base):
     input_tokens: Mapped[int] = mapped_column(default=0)
     output_tokens: Mapped[int] = mapped_column(default=0)
     latency_ms: Mapped[int] = mapped_column(default=0)
+    tool_calls: Mapped[list] = mapped_column(JSON, default=list, server_default="[]")
     conversation_id: Mapped[str | None] = mapped_column(default=None, index=True)
     api_key_id: Mapped[str | None] = mapped_column(default=None, index=True)
 

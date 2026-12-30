@@ -16,7 +16,7 @@ button{background:#4f46e5;color:#fff;border:0}pre{white-space:pre-wrap;overflow-
 <input name="api_key" type="password" placeholder="API key" required minlength="8"><button>Save key</button></form>
 <h2>Agent</h2><select id="agent"></select>
 <form id="newAgent"><input name="name" placeholder="Agent name" required><input name="model" value="groq:openai/gpt-oss-120b" required>
-<textarea name="instructions" placeholder="Instructions" required></textarea><button>Create and publish</button></form>
+<textarea name="instructions" placeholder="Instructions" required></textarea><label><input type="checkbox" id="useTools" style="width:auto"> Calculator and clock tools</label><button>Create and publish</button></form>
 <h2>Chat</h2><form id="run"><textarea name="message" placeholder="Message" required></textarea><button>Send</button></form><pre id="out"></pre>
 <button id="fresh" type="button">New conversation</button>
 <button id="apiKey" type="button">Create API key for this agent</button><pre id="secret"></pre>
@@ -68,14 +68,14 @@ on("newOrg", "submit", async f => {
 on("org", "change", agents);
 on("key", "submit", async f => { await api(org() + "/providers/" + f.provider, {api_key: f.api_key}, "PUT"); $("key").reset(); });
 on("newAgent", "submit", async f => {
-  const a = await api(org() + "/agents", f);
+  const a = await api(org() + "/agents", {...f, tools: $("useTools").checked ? ["calculator", "current_time"] : []});
   await api(org() + "/agents/" + a.id + "/publish", {}); await agents(); $("agent").value = a.id;
 });
 on("run", "submit", async f => {
   if (!$("agent").value) throw Error("Create an agent first");
   const r = await api(org() + "/agents/" + $("agent").value + "/run", {...f, conversation_id: conversation});
   conversation = r.conversation_id;
-  $("out").textContent += "You: " + f.message + "\n" + (r.status === "completed" ? "Agent: " + r.output : "Error: " + r.error) + "\n\n";
+  $("out").textContent += "You: " + f.message + "\n" + (r.status === "completed" ? (r.tool_calls.length ? "Used: " + r.tool_calls.map(c => c.tool).join(", ") + "\n" : "") + "Agent: " + r.output : "Error: " + r.error) + "\n\n";
   $("run").reset();
 });
 on("agent", "change", reset);
