@@ -9,13 +9,15 @@ from .db import Audit, Invite, Member, Org, Token, User
 from .agents import router as agents
 from .runs import router as runs
 from .keys import router as keys
+from .knowledge import router as knowledge
 from .deps import current_token, current_user, db, membership, save
 from .security import check_password, digest, hash_password, new_token
 
-app = FastAPI(title="AgentForge", version="0.4.0")
+app = FastAPI(title="AgentForge", version="0.5.0")
 app.include_router(agents)
 app.include_router(runs)
 app.include_router(keys)
+app.include_router(knowledge)
 app.add_middleware(CORSMiddleware, allow_origins=[o for o in os.getenv("WEB_ORIGIN", "").split(",") if o],
                    allow_methods=["*"], allow_headers=["Authorization", "Content-Type"])
 

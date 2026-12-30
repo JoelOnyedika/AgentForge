@@ -17,6 +17,7 @@ button{background:#4f46e5;color:#fff;border:0}pre{white-space:pre-wrap;overflow-
 <h2>Agent</h2><select id="agent"></select>
 <form id="newAgent"><input name="name" placeholder="Agent name" required><input name="model" value="groq:openai/gpt-oss-120b" required>
 <textarea name="instructions" placeholder="Instructions" required></textarea><label><input type="checkbox" id="useTools" style="width:auto"> Calculator and clock tools</label><button>Create and publish</button></form>
+<h2>Knowledge</h2><input id="doc" type="file" accept=".txt,.md,text/plain">
 <h2>Chat</h2><form id="run"><textarea name="message" placeholder="Message" required></textarea><button>Send</button></form><pre id="out"></pre>
 <button id="fresh" type="button">New conversation</button>
 <button id="apiKey" type="button">Create API key for this agent</button><pre id="secret"></pre>
@@ -75,7 +76,7 @@ on("run", "submit", async f => {
   if (!$("agent").value) throw Error("Create an agent first");
   const r = await api(org() + "/agents/" + $("agent").value + "/run", {...f, conversation_id: conversation});
   conversation = r.conversation_id;
-  $("out").textContent += "You: " + f.message + "\n" + (r.status === "completed" ? (r.tool_calls.length ? "Used: " + r.tool_calls.map(c => c.tool).join(", ") + "\n" : "") + "Agent: " + r.output : "Error: " + r.error) + "\n\n";
+  $("out").textContent += "You: " + f.message + "\n" + (r.status === "completed" ? (r.tool_calls.length ? "Used: " + r.tool_calls.map(c => c.tool).join(", ") + "\n" : "") + "Agent: " + r.output + (r.sources.length ? "\nSources searched: " + r.sources.join(", ") : "") : "Error: " + r.error) + "\n\n";
   $("run").reset();
 });
 on("agent", "change", reset);
@@ -84,6 +85,12 @@ on("apiKey", "click", async () => {
   if (!$("agent").value) throw Error("Create an agent first");
   const k = await api(org() + "/agents/" + $("agent").value + "/keys", {name: "web"});
   $("secret").textContent = "Copy now, shown once:\n" + k.key;
+});
+on("doc", "change", async () => {
+  const file = $("doc").files[0];
+  if (!$("agent").value) throw Error("Create an agent first");
+  await api(org() + "/agents/" + $("agent").value + "/documents", {name: file.name.slice(0, 120), text: await file.text()});
+  $("doc").value = "";
 });
 on("logout", "click", async () => { await api("/auth/logout", {}).catch(() => {}); sessionStorage.clear(); location.reload(); });
 if (token) load().catch(() => { sessionStorage.clear(); token = ""; });

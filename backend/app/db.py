@@ -113,6 +113,7 @@ class Run(Row, Base):
     output_tokens: Mapped[int] = mapped_column(default=0)
     latency_ms: Mapped[int] = mapped_column(default=0)
     tool_calls: Mapped[list] = mapped_column(JSON, default=list, server_default="[]")
+    sources: Mapped[list] = mapped_column(JSON, default=list, server_default="[]")
     conversation_id: Mapped[str | None] = mapped_column(default=None, index=True)
     api_key_id: Mapped[str | None] = mapped_column(default=None, index=True)
 
@@ -125,3 +126,18 @@ class ApiKey(Row, Base):
     name: Mapped[str]
     digest: Mapped[str] = mapped_column(unique=True)
     revoked: Mapped[bool] = mapped_column(default=False)
+
+class Document(Row, Base):
+    __tablename__ = "documents"
+    __table_args__ = (ForeignKeyConstraint(["org_id", "agent_id"], ["agents.org_id", "agents.id"]),)
+    org_id: Mapped[str]
+    agent_id: Mapped[str]
+    name: Mapped[str]
+
+class Chunk(Row, Base):
+    __tablename__ = "chunks"
+    org_id: Mapped[str] = mapped_column(ForeignKey("organizations.id"))
+    agent_id: Mapped[str] = mapped_column(index=True)
+    document_id: Mapped[str] = mapped_column(ForeignKey("documents.id"), index=True)
+    position: Mapped[int]
+    text: Mapped[str]
