@@ -5,6 +5,7 @@ from pydantic import BaseModel, EmailStr, Field
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from .db import Audit, Base, Invite, Member, Org, Session, Token, User, engine
+from .permissions import POLICY
 from .security import check_password, digest, hash_password, new_token
 
 Base.metadata.create_all(engine)
@@ -20,7 +21,7 @@ class NewOrg(BaseModel):
 
 class NewInvite(BaseModel):
     email: EmailStr
-    role: Literal["admin", "member"] = "member"
+    role: Literal["admin", "developer", "viewer"] = "viewer"
 
 class Accept(BaseModel):
     token: str
@@ -35,11 +36,11 @@ def current_user(authorization: str = Header(""), s=Depends(db)) -> User:
         raise HTTPException(401, "Not signed in")
     return s.get(User, t.user_id)
 
-def membership(s, org_id, user, *roles) -> Member:
+def membership(s, org_id, user, action="org.read") -> Member:
     m = s.scalar(select(Member).where(Member.org_id == org_id, Member.user_id == user.id))
     if not m:  # same answer for missing and foreign organizations
         raise HTTPException(404, "Organization not found")
-    if roles and m.role not in roles:
+    if m.role not in POLICY[action]:
         raise HTTPException(403, "Not allowed")
     return m
 
@@ -96,7 +97,7 @@ def members(org_id: str, user=Depends(current_user), s=Depends(db)):
 
 @app.post("/api/v1/organizations/{org_id}/invitations", status_code=201)
 def invite(org_id: str, body: NewInvite, user=Depends(current_user), s=Depends(db)):
-    m = membership(s, org_id, user, "owner", "admin")
+    m = membership(s, org_id, user, "member.invite")
     if body.role == "admin" and m.role != "owner":
         raise HTTPException(403, "Only owners can invite admins")
     raw = new_token()
@@ -115,5 +116,5 @@ def accept(body: Accept, user=Depends(current_user), s=Depends(db)):
 
 @app.get("/api/v1/organizations/{org_id}/audit")
 def audit(org_id: str, user=Depends(current_user), s=Depends(db)):
-    membership(s, org_id, user, "owner", "admin")
+    membership(s, org_id, user, "audit.read")
     return [{"action": a.action, "actor_id": a.actor_id, "at": a.created_at} for a in s.scalars(select(Audit).where(Audit.org_id == org_id).order_by(Audit.created_at))]
