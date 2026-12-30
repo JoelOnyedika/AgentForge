@@ -1,0 +1,77 @@
+# AgentForge user guide
+
+AgentForge lets you set up AI agents, give them instructions and documents, and use them from a web page or from your own code. You bring your own model provider key.
+
+## Getting started
+
+1. **Create an account** with your email and a password of at least 10 characters.
+2. **Create an organization** under Workspace. Agents, keys and documents belong to it, and other organizations cannot see them.
+3. **Save a provider key** under Workspace. Choose Groq, Grok (xAI), OpenAI or Claude and paste the key from that provider. Keys are encrypted and never shown again. Saving a new one replaces the old one.
+4. **Create an agent** under New agent.
+
+## Agents
+
+An agent has a name, a model, instructions and, if you tick the box, two tools.
+
+**Model** is written as `provider:model`, for example `groq:openai/gpt-oss-120b`. The provider part is `groq`, `xai`, `openai` or `anthropic`. Copy the model name exactly from the provider's own list.
+
+**Instructions** tell the agent how to behave. Say what it is for, what tone to use, and what it should do when it does not know something.
+
+**Tools** let the agent do arithmetic and read the current time (UTC).
+
+The web page publishes an agent as soon as you create it. Editing, republishing and archiving are only available through the API for now (`/docs` on the API address). Edits do nothing to a running agent until you publish them.
+
+## Chat
+
+Pick an agent and send a message. The agent remembers the last 10 exchanges of the conversation. **New conversation** starts fresh, as does switching agents or reloading the page.
+
+## Knowledge
+
+Upload `.txt` or `.md` files. For each question, AgentForge picks up to four passages that share words with it and gives them to the model.
+
+- Each upload can be up to 200,000 characters. An agent holds up to 500 passages.
+- Search matches words, not meaning. If an answer misses something, ask using the words in the document.
+- Changes take effect immediately, without publishing.
+- The passages are sent to your model provider along with your question.
+
+## Evaluations
+
+Write up to eight tests, one per line:
+
+    What is our refund window? | 14 days
+
+A test passes if the answer contains the text after the `|`, ignoring capitals. Running tests calls your provider once or more per line, so it can cost money.
+
+## API keys
+
+An API key lets another program use one agent. Only owners and admins can create or remove them. The key is shown once. Each key allows about 20 calls a minute.
+
+    curl -X POST "API_ADDRESS/api/v1/invoke" \
+      -H "Authorization: Bearer af_your_key" \
+      -H "Content-Type: application/json" \
+      -d '{"message": "Hello"}'
+
+Include the `conversation_id` from the reply in your next request to continue the conversation.
+
+## Teammates
+
+There is no screen for this yet. An owner or admin creates an invitation in `/docs` and sends the token to the person, who accepts it there after registering with the invited email. Invitations last seven days.
+
+| Role | Can do |
+|---|---|
+| Owner | Everything, including inviting admins |
+| Admin | Agents, provider keys, API keys, invitations, audit log |
+| Developer | Create, edit, publish and run agents; manage documents |
+| Viewer | Read agents, run history and evaluation results |
+
+## When something goes wrong
+
+| Message | What to do |
+|---|---|
+| `provider returned HTTP 401` | The provider key is wrong. Save it again. |
+| `provider returned HTTP 404` | Usually a misspelled model name. |
+| `provider returned HTTP 429` | You have hit the provider's limit. Wait and retry. |
+| `No ... API key saved` | Save a key for the provider named in the model. |
+| `Saved key can no longer be read` | The server's encryption key changed. Save the provider key again. |
+| `Too many attempts` | Wait 15 minutes before logging in again. |
+| `Not signed in` | Sessions last 24 hours. Log in again. |

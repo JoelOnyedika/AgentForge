@@ -1,0 +1,92 @@
+# Developer guide
+
+## Layout
+
+    backend/app/
+      main.py         app, sign-in, organizations, invitations, audit
+      deps.py         database session, current user, membership check, throttling
+      permissions.py  which role may do what
+      db.py           database models
+      security.py     password and token hashing
+      agents.py       drafts, publishing, archiving
+      runs.py         provider keys and running an agent
+      providers.py    model APIs and the tool loop
+      tools.py        built-in tools
+      knowledge.py    documents and search
+      evals.py        evaluations
+      keys.py         agent API keys and /invoke
+    backend/migrations/  Alembic
+    backend/tests/
+    web/                 plain HTML, CSS and JavaScript, no build step
+
+## Running locally
+
+Python 3.11 or newer.
+
+    cd backend
+    python -m venv .venv
+    source .venv/bin/activate      # Windows: .venv\Scripts\activate
+    pip install -r requirements.txt
+    alembic upgrade head
+    uvicorn app.main:app --reload
+
+In a second terminal, from the repository root: `python -m http.server 5500 -d web`.
+
+| Variable | Purpose |
+|---|---|
+| `DATABASE_URL` | Defaults to a local SQLite file. PostgreSQL URLs work too. |
+| `ENCRYPTION_KEY` | 32+ characters. Required to save or use provider keys. |
+| `WEB_ORIGIN` | Addresses allowed to call the API from a browser, comma separated. |
+| `TEST_DATABASE_URL` | Runs tests on another database. **It gets wiped.** |
+
+The variables are read from the environment; `.env` files are not loaded.
+
+## Rules to keep
+
+**Tenant isolation.** Every route under an organization calls `membership()` first, and every query filters on `org_id` as well as the record ID. A non-member gets 404, so organization IDs cannot be probed. Add a cross-tenant test with each new route.
+
+**Permissions** live in `permissions.py`. Do not compare role names in routes.
+
+**Published versions are immutable.** This is enforced in SQLAlchemy, not by the database.
+
+**Secrets.** Passwords use scrypt. Session tokens, invitations and API keys are stored as SHA-256 hashes. Provider keys are encrypted with a key derived from `ENCRYPTION_KEY`. Provider error bodies are not stored or returned.
+
+**Untrusted text.** Document passages are marked as data in the prompt. That lowers the risk of prompt injection but does not remove it, so do not add tools with side effects without an approval step.
+
+## What happens on a run
+
+1. Check membership or API key, then load the latest published version.
+2. Decrypt the organization's provider key.
+3. Load up to 10 earlier turns from the same caller and conversation.
+4. Find up to 4 document passages (BM25) and add them to the instructions.
+5. Save the run as `running`, call the model, and execute any tool calls (at most 5 model calls).
+6. Save the output, tokens, latency, tool calls and source names.
+
+Runs are synchronous. A crash mid-run leaves the row as `running`.
+
+## Changing the database
+
+    alembic upgrade head
+    alembic revision --autogenerate -m "what changed"
+
+Read the generated file before committing it. **A new table must also enable row level security** (see migration 0007), otherwise Supabase's public Data API can read it.
+
+## Adding things
+
+**A tool:** add the function and its entry in `tools.py`, then add the name to the `Literal` list in `agents.py` and to the web form.
+
+**An OpenAI-compatible provider:** add its base URL to `OPENAI_STYLE` in `providers.py` and an option in `web/index.html`.
+
+## Tests
+
+    cd backend && python -m pytest
+
+Provider responses are faked, so no keys or network access are needed. There are no browser tests. GitHub Actions runs the suite on SQLite and PostgreSQL.
+
+## Deployment
+
+See the README. The API runs on AWS Lambda (`template.yaml`), the database on Supabase and the web files on Cloudflare Pages. This path has not been exercised yet.
+
+## Known gaps
+
+MCP, embeddings and PDF upload, streaming, background jobs, password reset and email verification, database-level version protection, a threat model, backups and browser tests.
