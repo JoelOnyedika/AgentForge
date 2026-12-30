@@ -7,6 +7,7 @@ from sqlalchemy.exc import IntegrityError
 from .db import Attempt, now, Member, Session, Token, User
 from .permissions import POLICY
 from .security import digest
+from . import supabase
 
 def db():
     with Session() as s:
@@ -18,6 +19,8 @@ def current_token(c: HTTPAuthorizationCredentials | None = Depends(bearer)) -> s
     return c.credentials if c else ""
 
 def current_user(token: str = Depends(current_token), s=Depends(db)) -> User:
+    if supabase.config():
+        return supabase.user_from_token(s, token)
     t = s.scalar(select(Token).where(Token.digest == digest(token)))
     if not t or t.expires < time.time():
         raise HTTPException(401, "Not signed in")

@@ -13,9 +13,10 @@ from .mcp import router as mcp
 from .keys import router as keys
 from .knowledge import router as knowledge
 from .deps import current_token, current_user, db, membership, save, throttle
+from . import supabase
 from .security import check_password, digest, hash_password, new_token
 
-app = FastAPI(title="AgentForge", version="0.7.0")
+app = FastAPI(title="AgentForge", version="0.8.0")
 app.include_router(agents)
 app.include_router(runs)
 app.include_router(keys)
@@ -57,8 +58,18 @@ def health_db(s=Depends(db)):
 def health():
     return {"status": "ok"}
 
+def local_only():
+    if supabase.config():
+        raise HTTPException(404, "Sign in through Supabase")
+
+@app.get("/api/v1/config")
+def public_config():
+    url, key = supabase.config() or ("", "")
+    return {"supabase_url": url, "supabase_key": key}  # both are safe to publish
+
 @app.post("/api/v1/auth/register", status_code=201)
 def register(body: Credentials, request: Request, s=Depends(db)):
+    local_only()
     throttle(s, f"register:{request.client.host}", 50, 3600)
     u = User(email=body.email.lower(), password=hash_password(body.password))
     save(s, u, conflict="Email already registered")
@@ -66,6 +77,7 @@ def register(body: Credentials, request: Request, s=Depends(db)):
 
 @app.post("/api/v1/auth/login")
 def login(body: Credentials, request: Request, s=Depends(db)):
+    local_only()
     throttle(s, f"login:{body.email.lower()}:{request.client.host}", 10, 900)
     u = s.scalar(select(User).where(User.email == body.email.lower()))
     if not u or not check_password(body.password, u.password):
@@ -76,8 +88,10 @@ def login(body: Credentials, request: Request, s=Depends(db)):
 
 @app.post("/api/v1/auth/logout", status_code=204)
 def logout(token: str = Depends(current_token), user=Depends(current_user), s=Depends(db)):
-    s.delete(s.scalar(select(Token).where(Token.digest == digest(token))))
-    s.commit()
+    row = s.scalar(select(Token).where(Token.digest == digest(token)))
+    if row:
+        s.delete(row)
+        s.commit()
 
 @app.get("/api/v1/me")
 def me(user=Depends(current_user), s=Depends(db)):
@@ -97,8 +111,19 @@ def create_org(body: NewOrg, user=Depends(current_user), s=Depends(db)):
 @app.get("/api/v1/organizations/{org_id}/members")
 def members(org_id: str, user=Depends(current_user), s=Depends(db)):
     membership(s, org_id, user)
-    rows = s.execute(select(User.email, Member.role).join(Member, Member.user_id == User.id).where(Member.org_id == org_id))
-    return [{"email": e, "role": r} for e, r in rows]
+    rows = s.execute(select(User.id, User.email, Member.role).join(Member, Member.user_id == User.id).where(Member.org_id == org_id))
+    return [{"id": i, "email": e, "role": r} for i, e, r in rows]
+
+@app.delete("/api/v1/organizations/{org_id}/members/{user_id}", status_code=204)
+def remove_member(org_id: str, user_id: str, user=Depends(current_user), s=Depends(db)):
+    mine = membership(s, org_id, user, "member.invite")
+    m = s.scalar(select(Member).where(Member.org_id == org_id, Member.user_id == user_id))
+    if not m:
+        raise HTTPException(404, "Member not found")
+    if m.role == "owner" or (m.role == "admin" and mine.role != "owner"):
+        raise HTTPException(403, "Not allowed")
+    s.delete(m)
+    save(s, Audit(org_id=org_id, actor_id=user.id, action="member.removed"))
 
 @app.post("/api/v1/organizations/{org_id}/invitations", status_code=201)
 def invite(org_id: str, body: NewInvite, user=Depends(current_user), s=Depends(db)):

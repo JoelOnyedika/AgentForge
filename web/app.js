@@ -70,7 +70,7 @@ async function tools() {
 async function agents(selected) {
   const items = $("org").value ? (await api(org() + "/agents")).filter(a => !a.archived) : [];
   fill($("agent"), items, a => a.name);
-  $("agent").value = selected || $("agent").options[0]?.value || ""; cards(items); await refresh(); await tools();
+  $("agent").value = selected || $("agent").options[0]?.value || ""; cards(items); await refresh(); await tools(); await team();
 }
 async function load(selected) {
   const me = await api("/me");
@@ -82,10 +82,47 @@ function tab(name) {
   for (const b of document.querySelectorAll("nav button")) { b.classList.toggle("on", b.dataset.tab === name); $(b.dataset.tab).hidden = b.dataset.tab !== name; }
 }
 document.querySelectorAll("nav button").forEach(b => b.onclick = () => tab(b.dataset.tab)); tab("chat");
+let supa = null;
+const store = d => { token = d.access_token; sessionStorage.setItem("token", token); sessionStorage.setItem("refresh", d.refresh_token || ""); };
+async function auth(path, body, method = "POST", bearer) {
+  const r = await fetch(supa.supabase_url + "/auth/v1/" + path, {method, body: JSON.stringify(body),
+    headers: {apikey: supa.supabase_key, "Content-Type": "application/json", ...(bearer && {Authorization: "Bearer " + bearer})}});
+  const d = await r.json().catch(() => ({}));
+  if (!r.ok) throw Error(d.msg || d.error_description || d.message || "Sign-in failed (" + r.status + ")");
+  return d;
+}
+const notice = text => setTimeout(() => $("msg").textContent = text, 50);
 on("auth", "submit", async (f, e) => {
-  if (e.submitter.value === "register") await api("/auth/register", f);
-  token = (await api("/auth/login", f)).token; sessionStorage.setItem("token", token); await load();
+  const action = e.submitter.value, here = encodeURIComponent(location.origin + location.pathname);
+  if (action === "forgot") { await auth("recover?redirect_to=" + here, {email: f.email}); return notice("Check your email for the reset link."); }
+  if (!f.password) throw Error("Enter your password");
+  if (supa && action === "register") { await auth("signup?redirect_to=" + here, f); return notice("Check your email to confirm your account, then log in."); }
+  if (supa) store(await auth("token?grant_type=password", f));
+  else {
+    if (action === "register") await api("/auth/register", f);
+    token = (await api("/auth/login", f)).token; sessionStorage.setItem("token", token);
+  }
+  await load();
 });
+on("reset", "submit", async f => { await auth("user", f, "PUT", token); $("reset").hidden = true; await load(); });
+async function team() {
+  if (!$("org").value) return;
+  list($("members"), await api(org() + "/members"), m => m.email + " · " + m.role, m => api(org() + "/members/" + m.id, null, "DELETE"));
+}
+on("invite", "submit", async f => { $("inviteToken").textContent = "Send this to " + f.email + " (shown once):\n" + (await api(org() + "/invitations", f)).token; });
+on("join", "submit", async f => { const r = await api("/invitations/accept", f); $("join").reset(); await load(r.organization_id); });
+async function start() {
+  supa = await api("/config"); if (!supa.supabase_url) supa = null;
+  $("forgot").hidden = !supa;
+  const link = new URLSearchParams(location.hash.slice(1));
+  if (supa && link.get("access_token")) {
+    store(Object.fromEntries(link)); history.replaceState(null, "", location.pathname);
+    if (link.get("type") === "recovery") { $("auth-wrap").hidden = true; $("reset").hidden = false; return; }
+  } else if (supa && sessionStorage.getItem("refresh")) {
+    store(await auth("token?grant_type=refresh_token", {refresh_token: sessionStorage.getItem("refresh")}));
+  }
+  if (token) await load();
+}
 on("newOrg", "submit", async f => {
   const slug = f.name.toLowerCase().replace(/[^a-z0-9]+/g, "-").slice(0, 30) + "-" + Date.now().toString(36).slice(-5);
   const o = await api("/organizations", {name: f.name, slug}); $("newOrg").reset(); await load(o.id);
@@ -123,5 +160,6 @@ on("suite", "submit", async f => {
 on("apiKey", "click", async () => {
   const k = await api(agent() + "/keys", {name: "web"}); await refresh(); $("secret").textContent = "Copy now, shown once:\n" + k.key;
 });
-on("logout", "click", async () => { await api("/auth/logout", {}).catch(() => {}); sessionStorage.clear(); location.reload(); });
-if (token) load().catch(() => { sessionStorage.clear(); token = ""; });
+on("logout", "click", async () => { await (supa ? auth("logout", {}, "POST", token) : api("/auth/logout", {})).catch(() => {}); sessionStorage.clear(); location.reload(); });
+if (supa === null) guard(() => start().catch(e => { sessionStorage.clear(); token = ""; throw e; }));
+setInterval(async () => { const r = sessionStorage.getItem("refresh"); if (supa && r) store(await auth("token?grant_type=refresh_token", {refresh_token: r})); }, 45 * 60 * 1000);

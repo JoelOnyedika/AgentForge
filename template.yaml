@@ -4,6 +4,8 @@ Parameters:
   DatabaseUrl: {Type: String, NoEcho: true}
   EncryptionKey: {Type: String, NoEcho: true, MinLength: 32}
   WebOrigin: {Type: String, Default: ""}
+  SupabaseUrl: {Type: String, Default: ""}
+  SupabaseKey: {Type: String, Default: ""}
 Resources:
   Api:
     Type: AWS::Serverless::Function
@@ -19,6 +21,8 @@ Resources:
           DATABASE_URL: !Ref DatabaseUrl
           ENCRYPTION_KEY: !Ref EncryptionKey
           WEB_ORIGIN: !Ref WebOrigin
+          SUPABASE_URL: !Ref SupabaseUrl
+          SUPABASE_KEY: !Ref SupabaseKey
 Outputs:
   ApiUrl:
     Value: !GetAtt ApiUrl.FunctionUrl

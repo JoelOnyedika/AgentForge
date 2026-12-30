@@ -95,3 +95,9 @@ See the README. The API runs on AWS Lambda (`template.yaml`), the database on Su
 ## Known gaps
 
 Confirmation before tool calls, embeddings and PDF upload, streaming, background jobs, password reset and email verification, database-level version protection, a threat model, backups and browser tests.
+
+## Sign-in modes
+
+Without `SUPABASE_URL` and `SUPABASE_KEY`, the API keeps its own passwords. With both set, the web app signs in through Supabase, the API checks each token with Supabase and requires a confirmed email, and local sign-up and login are switched off. Existing accounts are matched by email.
+
+To set up Supabase: copy the project URL and the publishable key into those two variables (never the secret key). Under Authentication, URL Configuration, add your web address to the redirect list. Add your own SMTP server before real users sign up: the built-in one only emails your project team and is heavily rate limited.

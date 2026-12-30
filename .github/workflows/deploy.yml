@@ -36,3 +36,4 @@ jobs:
           --capabilities CAPABILITY_IAM --no-confirm-changeset --no-fail-on-empty-changeset
           --parameter-overrides "DatabaseUrl=$DATABASE_URL"
           "EncryptionKey=${{ secrets.ENCRYPTION_KEY }}" "WebOrigin=${{ vars.WEB_ORIGIN }}"
+          "SupabaseUrl=${{ vars.SUPABASE_URL }}" "SupabaseKey=${{ vars.SUPABASE_KEY }}"
