@@ -24,16 +24,16 @@ def upgrade():
     sa.PrimaryKeyConstraint('id')
     )
     with op.batch_alter_table('api_keys', schema=None) as batch_op:
-        batch_op.add_column(sa.Column('allow_tools', sa.Boolean(), server_default=sa.text('1'), nullable=False))
+        batch_op.add_column(sa.Column('allow_tools', sa.Boolean(), server_default=sa.true(), nullable=False))
 
     with op.batch_alter_table('chunks', schema=None) as batch_op:
-        batch_op.add_column(sa.Column('shared', sa.Boolean(), server_default=sa.text('0'), nullable=False))
+        batch_op.add_column(sa.Column('shared', sa.Boolean(), server_default=sa.false(), nullable=False))
 
     with op.batch_alter_table('documents', schema=None) as batch_op:
-        batch_op.add_column(sa.Column('shared', sa.Boolean(), server_default=sa.text('0'), nullable=False))
+        batch_op.add_column(sa.Column('shared', sa.Boolean(), server_default=sa.false(), nullable=False))
 
     with op.batch_alter_table('mcp_tools', schema=None) as batch_op:
-        batch_op.add_column(sa.Column('confirm', sa.Boolean(), server_default=sa.text('1'), nullable=False))
+        batch_op.add_column(sa.Column('confirm', sa.Boolean(), server_default=sa.true(), nullable=False))
 
     with op.batch_alter_table('users', schema=None) as batch_op:
         batch_op.add_column(sa.Column('name', sa.String(), server_default='', nullable=False))
