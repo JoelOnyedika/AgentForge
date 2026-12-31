@@ -92,8 +92,13 @@ async function actions() {
 }
 async function agents(selected) {
   const items = current = $("org").value ? (await api(org() + "/agents")).filter(a => !a.archived) : [];
-  fill($("agent"), items, a => a.name);
-  $("agent").value = selected || $("agent").options[0]?.value || ""; cards(items); await tools(); await refresh(); await team();
+  spaces = $("org").value ? await api(org() + "/workspaces") : [];
+  const chosen = $("space").value;
+  $("space").replaceChildren(new Option("All workspaces", ""), ...spaces.map(w => new Option(w.name, w.id)));
+  $("space").value = spaces.some(w => w.id === chosen) ? chosen : "";
+  const shown = items.filter(a => !$("space").value || a.workspace_id === $("space").value);
+  fill($("agent"), shown, a => a.name);
+  $("agent").value = selected || $("agent").options[0]?.value || ""; cards(shown); await tools(); await refresh(); await team();
 }
 async function load(selected) {
   const me = await api("/me");
@@ -235,6 +240,7 @@ var current = [], toolList = [];
 async function editor() {
   const a = current.find(x => x.id === $("agent").value); if (!a) return;
   const f = $("editAgent").elements;
+  $("moveTo").replaceChildren(new Option("No workspace", ""), ...spaces.map(w => new Option(w.name, w.id))); $("moveTo").value = a.workspace_id || "";
   for (const k of ["name", "model", "instructions"]) f[k].value = a[k];
   $("editTools").replaceChildren(...toolList.map(t => {
     const l = document.createElement("label"), c = document.createElement("input"); c.type = "checkbox"; c.name = "editTool"; c.value = t.id; c.checked = a.tools.includes(t.id); l.append(c, t.label); return l;
@@ -253,3 +259,19 @@ on("archive", "click", async () => {
 });
 on("me", "submit", async f => api("/me", f, "PATCH"));
 document.querySelector("[data-tab=tools]").addEventListener("click", () => { if ($("org").value) guard(actions); });
+var spaces = [];
+on("space", "change", () => agents());
+on("newSpace", "submit", async f => { await api(org() + "/workspaces", f); $("newSpace").reset(); await agents($("agent").value); });
+on("moveTo", "change", async () => { await api(agent() + "/workspace", {workspace_id: $("moveTo").value || null}, "PUT"); await agents(); });
+const PRESETS = [
+  ["DeepWiki", "https://mcp.deepwiki.com/mcp", "No token needed. Ask about public GitHub projects."],
+  ["Context7", "https://mcp.context7.com/mcp", "Paste your Context7 API key as the token."],
+  ["GitHub", "https://api.githubcopilot.com/mcp/", "Paste a GitHub token with only the access you need."],
+  ["n8n", "", "In n8n add an MCP Server Trigger with Bearer auth, attach tools, activate it, then paste the Production URL and token here."],
+  ["WhatsApp (local)", "http://127.0.0.1:9001/mcp", "Run examples/whatsapp_mcp.py and start the API with MCP_ALLOW_PRIVATE=1."],
+  ["Demo shop (local)", "http://127.0.0.1:9000/mcp", "Run examples/mcp_server.py and start the API with MCP_ALLOW_PRIVATE=1."]];
+$("preset").append(...PRESETS.map((p, i) => new Option(p[0], i)));
+$("preset").addEventListener("change", () => {
+  const p = PRESETS[$("preset").value]; $("hint").textContent = p ? p[2] : "";
+  if (p) { const f = $("newServer").elements; f.name.value = p[0]; f.url.value = p[1]; f.token.value = ""; }
+});

@@ -101,3 +101,9 @@ Confirmation before tool calls, embeddings and PDF upload, streaming, background
 Without `SUPABASE_URL` and `SUPABASE_KEY`, the API keeps its own passwords. With both set, the web app signs in through Supabase, the API checks each token with Supabase and requires a confirmed email, and local sign-up and login are switched off. Existing accounts are matched by email.
 
 To set up Supabase: copy the project URL and the publishable key into those two variables (never the secret key). Under Authentication, URL Configuration, add your web address to the redirect list. Add your own SMTP server before real users sign up: the built-in one only emails your project team and is heavily rate limited.
+
+## Embeddings, workspaces and jobs
+
+If an organization has saved an OpenAI key, new documents are embedded with `text-embedding-3-small` (the text is sent to OpenAI) and searched by cosine similarity in Python. Otherwise search is by keyword. Documents added before the key was saved must be uploaded again. Workspaces only group agents; they have no permissions of their own.
+
+Background jobs: `POST .../agents/{id}/jobs`, then poll `.../jobs/{id}`. Run `python -m app.worker` to process them. The Lambda deployment does not run a worker.

@@ -37,7 +37,7 @@ with sync_playwright() as p:
     page.fill("#auth [name=email]", "e2e@example.com")
     page.fill("#auth [name=password]", "long-password-1")
     page.click("button[value=register]")
-    page.get_by_text("Workspace").click()
+    page.get_by_text("Workspace", exact=True).click()
     page.fill("#newOrg [name=name]", "Demo")
     page.click("#newOrg button")
     expect(page.locator("#org option")).to_have_count(1)

@@ -49,6 +49,16 @@ A tool can change things in the outside world, and anyone who can run the agent 
 | GitHub | `https://api.githubcopilot.com/mcp/` | a GitHub token with only the access you need |
 | Your own | run `python examples/mcp_server.py` | none, local development only |
 
+## Using n8n
+
+n8n is a tool for building automations by connecting boxes on a screen. It works with AgentForge both ways.
+
+**Your agent uses n8n** (for example to send a WhatsApp message): in n8n, create a workflow with an **MCP Server Trigger**, attach the tools you want (such as the WhatsApp Business Cloud node), turn on Bearer auth and activate it. In AgentForge choose **n8n** under Tools & MCP, paste the Production URL and token, discover and approve the tools.
+
+**n8n uses your agent**: add an **HTTP Request** node that sends `POST API_ADDRESS/api/v1/invoke`, with the header `Authorization: Bearer af_your_key` and the JSON body `{"message": "..."}`. The reply text is in `output`.
+
+A hosted n8n cannot reach an API running on your own PC.
+
 ## Evaluations
 
 Write up to eight tests, one per line:

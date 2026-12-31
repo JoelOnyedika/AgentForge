@@ -16,7 +16,7 @@ class Config(BaseModel):
     tools: list[str] = Field(default_factory=list, max_length=20)
 
 def view(a):
-    return {"id": a.id, "archived": a.archived, **{f: getattr(a, f) for f in FIELDS}}
+    return {"id": a.id, "archived": a.archived, "workspace_id": a.workspace_id, **{f: getattr(a, f) for f in FIELDS}}
 
 def find(s, org_id, agent_id, editable=False):
     a = s.scalar(select(Agent).where(Agent.org_id == org_id, Agent.id == agent_id).with_for_update())

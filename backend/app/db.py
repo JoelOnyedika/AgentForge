@@ -73,6 +73,7 @@ class Agent(Row, Base):
     model: Mapped[str]
     temperature: Mapped[float]
     tools: Mapped[list] = mapped_column(JSON, default=list, server_default="[]")
+    workspace_id: Mapped[str | None] = mapped_column(default=None)
     archived: Mapped[bool] = mapped_column(default=False)
 
 class AgentVersion(Row, Base):
@@ -145,6 +146,7 @@ class Chunk(Row, Base):
     agent_id: Mapped[str] = mapped_column(index=True)
     document_id: Mapped[str] = mapped_column(ForeignKey("documents.id"), index=True)
     position: Mapped[int]
+    embedding: Mapped[list | None] = mapped_column(JSON, default=None)
     text: Mapped[str]
     shared: Mapped[bool] = mapped_column(default=False, server_default=sql.false())
 
@@ -199,3 +201,18 @@ class Action(Row, Base):
     arguments: Mapped[dict] = mapped_column(JSON)
     status: Mapped[str] = mapped_column(default="pending")
     result: Mapped[str] = mapped_column(default="")
+
+class Workspace(Row, Base):
+    __tablename__ = "workspaces"
+    __table_args__ = (UniqueConstraint("org_id", "name"),)
+    org_id: Mapped[str] = mapped_column(ForeignKey("organizations.id"))
+    name: Mapped[str]
+
+class Job(Row, Base):
+    __tablename__ = "jobs"
+    org_id: Mapped[str] = mapped_column(ForeignKey("organizations.id"))
+    agent_id: Mapped[str]
+    user_id: Mapped[str] = mapped_column(ForeignKey("users.id"))
+    input: Mapped[str]
+    status: Mapped[str] = mapped_column(default="queued", index=True)
+    result: Mapped[dict] = mapped_column(JSON, default=dict)

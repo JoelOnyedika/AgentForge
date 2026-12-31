@@ -6,6 +6,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
 from sqlalchemy import delete, func, or_, select
 from .agents import find
+from .embeddings import cosine, embed
 from .db import Audit, Chunk, Document
 from .deps import current_user, db, membership, save
 
@@ -22,11 +23,14 @@ def words(text):
 
 def search(s, org_id, agent_id, query, top=4):
     """Return [(document name, chunk text)] for this tenant's agent only."""
-    rows = s.execute(select(Document.name, Chunk.text).join(Chunk, Chunk.document_id == Document.id)
+    rows = s.execute(select(Document.name, Chunk.text, Chunk.embedding).join(Chunk, Chunk.document_id == Document.id)
                      .where(Chunk.org_id == org_id, or_(Chunk.agent_id == agent_id, Chunk.shared))).all()
     if not rows:
         return []
-    counts = [Counter(words(text)) for _, text in rows]
+    if all(v for _, _, v in rows) and (q := embed(s, org_id, [query])):
+        ranked = sorted(((cosine(q[0], v), i) for i, (_, _, v) in enumerate(rows)), reverse=True)[:top]
+        return [(rows[i][0], rows[i][1]) for _, i in ranked]
+    counts = [Counter(words(text)) for _, text, _ in rows]
     average = sum(sum(c.values()) for c in counts) / len(counts) or 1
     terms = set(words(query))
     seen = {t: sum(t in c for c in counts) for t in terms}
@@ -38,7 +42,7 @@ def search(s, org_id, agent_id, query, top=4):
                    for t in terms if c[t])
 
     ranked = sorted(((score(c), i) for i, c in enumerate(counts)), reverse=True)[:top]
-    return [tuple(rows[i]) for points, i in ranked if points > 0]
+    return [(rows[i][0], rows[i][1]) for points, i in ranked if points > 0]
 
 @router.post("", status_code=201)
 def add(org_id: str, agent_id: str, body: NewDocument, user=Depends(current_user), s=Depends(db)):
@@ -49,9 +53,10 @@ def add(org_id: str, agent_id: str, body: NewDocument, user=Depends(current_user
     if used + len(parts) > MAX_CHUNKS:
         raise HTTPException(413, "This agent's knowledge is full")
     d = Document(org_id=org_id, agent_id=agent_id, name=body.name, shared=body.shared)
+    vectors = embed(s, org_id, parts) or [None] * len(parts)
     s.add(d)
     s.flush()
-    save(s, *[Chunk(org_id=org_id, agent_id=agent_id, document_id=d.id, position=n, text=t, shared=body.shared) for n, t in enumerate(parts)],
+    save(s, *[Chunk(org_id=org_id, agent_id=agent_id, document_id=d.id, position=n, text=t, shared=body.shared, embedding=vectors[n]) for n, t in enumerate(parts)],
          Audit(org_id=org_id, actor_id=user.id, action="document.added"))
     return {"id": d.id, "name": d.name, "chunks": len(parts)}
 
