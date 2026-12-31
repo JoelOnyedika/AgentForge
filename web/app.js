@@ -145,15 +145,34 @@ on("newAgent", "submit", async f => {
   const a = await api(org() + "/agents", {...f, tools: [...document.querySelectorAll("[name=tool]:checked")].map(c => c.value)});
   await api(org() + "/agents/" + a.id + "/publish", {}); $("newAgent").reset(); await agents(a.id);
 });
+let abort = null, runId = null;
 on("run", "submit", async f => {
-  const path = agent() + "/run";
-  last = f.message; bubble(f.message, true); $("run").reset();
-  const r = await api(path, {...f, conversation_id: conversation});
-  conversation = r.conversation_id;
-  const detail = [...r.tool_calls.map(c => `Tool ${c.tool}: ${c.result.slice(0, 200)}`), r.sources.length ? "Searched: " + r.sources.join(", ") : ""].filter(Boolean).join("\n");
-  bubble(r.status === "completed" ? r.output : "Error: " + r.error, false,
-    [`v${r.version} · ${r.latency_ms} ms · ${r.input_tokens + r.output_tokens} tokens · ${r.tool_calls.length} tool calls`, detail || "No tools or documents used."]);
+  const path = agent() + "/stream";
+  last = f.message; bubble(f.message, true); $("run").reset(); bubble("…");
+  const box = $("out").lastChild; abort = new AbortController(); $("stop").hidden = false;
+  let text = "", buffer = "", done = null;
+  try {
+    const res = await fetch(API_URL + "/api/v1" + path, {method: "POST", signal: abort.signal, body: JSON.stringify({...f, conversation_id: conversation}),
+      headers: {"Content-Type": "application/json", Authorization: "Bearer " + token}});
+    if (!res.ok) { const d = await res.json().catch(() => ({})); box.remove(); throw Error(d.detail || "Request failed (" + res.status + ")"); }
+    const reader = res.body.pipeThrough(new TextDecoderStream()).getReader();
+    for (let part = await reader.read(); !part.done; part = await reader.read()) {
+      const events = (buffer += part.value).split("\n\n"); buffer = events.pop();
+      for (const line of events) {
+        const d = JSON.parse(line.slice(6));
+        if (d.run_id) { runId = d.run_id; conversation = d.conversation_id; }
+        if (d.delta) { box.textContent = text += d.delta; $("out").scrollTop = $("out").scrollHeight; }
+        if (d.done) done = d.done;
+      }
+    }
+  } catch (e) { if (e.name !== "AbortError") throw e; box.textContent = text + " (stopped)"; return; }
+  finally { $("stop").hidden = true; }
+  box.remove();
+  const detail = [...done.tool_calls.map(c => `Tool ${c.tool}: ${c.result.slice(0, 200)}`), done.sources.length ? "Searched: " + done.sources.join(", ") : ""].filter(Boolean).join("\n");
+  bubble(done.status === "failed" ? "Error: " + done.error : done.output, false,
+    [`v${done.version} · ${done.latency_ms} ms · ${done.input_tokens + done.output_tokens} tokens · ${done.tool_calls.length} tool calls`, detail || "No tools or documents used."]);
 });
+on("stop", "click", async () => { abort.abort(); if (runId) await api(org() + "/runs/" + runId + "/cancel", {}); });
 on("newServer", "submit", async f => { await api(org() + "/mcp", f); $("newServer").reset(); await tools(); });
 on("fresh", "click", async () => { conversation = null; $("out").textContent = ""; });
 on("doc", "change", async () => {

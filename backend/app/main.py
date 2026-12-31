@@ -9,6 +9,7 @@ from .db import Audit, Invite, Member, Org, Token, User
 from .agents import router as agents
 from .runs import router as runs
 from .evals import router as evals
+from .streaming import router as streaming
 from .mcp import router as mcp
 from .keys import router as keys
 from .knowledge import router as knowledge
@@ -16,13 +17,14 @@ from .deps import current_token, current_user, db, membership, save, throttle
 from . import supabase
 from .security import check_password, digest, hash_password, new_token
 
-app = FastAPI(title="AgentForge", version="0.9.0")
+app = FastAPI(title="AgentForge", version="0.10.0")
 app.include_router(agents)
 app.include_router(runs)
 app.include_router(keys)
 app.include_router(knowledge)
 app.include_router(evals)
 app.include_router(mcp)
+app.include_router(streaming)
 
 @app.middleware("http")
 async def security_headers(request: Request, call_next):
@@ -143,6 +145,20 @@ def accept(body: Accept, user=Depends(current_user), s=Depends(db)):
     i.used = True
     save(s, Member(org_id=i.org_id, user_id=user.id, role=i.role), Audit(org_id=i.org_id, actor_id=user.id, action="member.joined"), conflict="Already a member")
     return {"organization_id": i.org_id, "role": i.role}
+
+class NewOwner(BaseModel):
+    user_id: str
+
+@app.post("/api/v1/organizations/{org_id}/owner", status_code=204)
+def transfer(org_id: str, body: NewOwner, user=Depends(current_user), s=Depends(db)):
+    mine = membership(s, org_id, user)
+    theirs = s.scalar(select(Member).where(Member.org_id == org_id, Member.user_id == body.user_id))
+    if mine.role != "owner":
+        raise HTTPException(403, "Only the owner can do that")
+    if not theirs or theirs.user_id == user.id:
+        raise HTTPException(404, "Member not found")
+    mine.role, theirs.role = "admin", "owner"
+    save(s, mine, theirs, Audit(org_id=org_id, actor_id=user.id, action="ownership.transferred"))
 
 @app.get("/api/v1/organizations/{org_id}/audit")
 def audit(org_id: str, user=Depends(current_user), s=Depends(db)):

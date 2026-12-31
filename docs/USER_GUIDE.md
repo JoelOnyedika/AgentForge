@@ -23,7 +23,7 @@ The web page publishes an agent as soon as you create it. Under the **Agent** ta
 
 ## Chat
 
-Pick an agent and send a message (Enter sends, Shift+Enter adds a line). Reopen an earlier chat from **Past conversations**, or resend your last message with **Retry**. The agent remembers the last 10 exchanges of the conversation. **New conversation** starts fresh, as does switching agents or reloading the page.
+Replies appear as they are written, and **Stop** cancels one (agents with tools answer in one piece). Pick an agent and send a message (Enter sends, Shift+Enter adds a line). Reopen an earlier chat from **Past conversations**, or resend your last message with **Retry**. The agent remembers the last 10 exchanges of the conversation. **New conversation** starts fresh, as does switching agents or reloading the page.
 
 ## Knowledge
 
@@ -39,6 +39,15 @@ Upload `.txt`, `.md` or `.pdf` files. PDFs can be about 4 MB, and scanned pages 
 Owners and admins can connect an MCP server under **Tools & MCP**: enter its public `https` address and, if it needs one, a token. Press **Discover tools**, then tick the ones you trust. Ticked tools appear when you create a new agent. Unticking one stops every agent from using it. Only the Streamable HTTP transport is supported.
 
 A tool can change things in the outside world, and anyone who can run the agent can cause it to be called, including people using an API key. There is no confirmation step, so approve with care.
+
+### Servers to try
+
+| Server | Address | Token |
+|---|---|---|
+| DeepWiki (questions about public GitHub projects) | `https://mcp.deepwiki.com/mcp` | none |
+| Context7 (library documentation) | `https://mcp.context7.com/mcp` | your Context7 API key |
+| GitHub | `https://api.githubcopilot.com/mcp/` | a GitHub token with only the access you need |
+| Your own | run `python examples/mcp_server.py` | none, local development only |
 
 ## Evaluations
 

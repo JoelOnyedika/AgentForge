@@ -16,6 +16,7 @@ from app import providers
 from app.main import app
 
 providers._post = lambda *a: {"choices": [{"message": {"content": "Hello from the fake model"}}]}
+providers.stream = lambda *a: iter([("Hello from ", 0, 0), ("the fake model", 3, 4)])
 
 class Quiet(SimpleHTTPRequestHandler):
     def log_message(self, *a): pass
