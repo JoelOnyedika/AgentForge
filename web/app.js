@@ -33,6 +33,12 @@ async function refresh() {
   if (!$("agent").value) return;
   list($("docList"), await api(agent() + "/documents"), d => d.name, d => api(agent() + "/documents/" + d.id, null, "DELETE"));
   $("report").textContent = show((await api(agent() + "/evaluations"))[0]);
+  const past = await api(agent() + "/conversations").catch(() => []);
+  $("past").replaceChildren(new Option("Past conversations…", ""), ...past.map(c => new Option(c.title, c.id)));
+  saved = await api(agent() + "/evaluations/sets");
+  $("sets").replaceChildren(new Option("Saved test sets…", ""), ...saved.map(d => new Option(d.name, d.id)));
+  const u = (await api(org() + "/usage")).find(x => x.agent_id === $("agent").value);
+  $("usage").textContent = u ? `${u.runs} runs · ${u.tokens} tokens · ${u.failed} failed · ${u.avg_ms} ms average` : "No runs yet.";
   const keys = await api(agent() + "/keys").catch(() => []);
   list($("keyList"), keys.filter(k => !k.revoked), k => k.name + " · " + k.created_at.slice(0, 10), k => api(org() + "/keys/" + k.id, null, "DELETE"));
 }
@@ -136,7 +142,7 @@ on("newAgent", "submit", async f => {
 });
 on("run", "submit", async f => {
   const path = agent() + "/run";
-  bubble(f.message, true); $("run").reset();
+  last = f.message; bubble(f.message, true); $("run").reset();
   const r = await api(path, {...f, conversation_id: conversation});
   conversation = r.conversation_id;
   const detail = [...r.tool_calls.map(c => `Tool ${c.tool}: ${c.result.slice(0, 200)}`), r.sources.length ? "Searched: " + r.sources.join(", ") : ""].filter(Boolean).join("\n");
@@ -147,7 +153,11 @@ on("newServer", "submit", async f => { await api(org() + "/mcp", f); $("newServe
 on("fresh", "click", async () => { conversation = null; $("out").textContent = ""; });
 on("doc", "change", async () => {
   const file = $("doc").files[0];
-  await api(agent() + "/documents", {name: file.name.slice(0, 120), text: await file.text()}); $("doc").value = ""; await refresh();
+  const name = file.name.slice(0, 120);
+  if (name.toLowerCase().endsWith(".pdf")) {
+    const data = await new Promise((ok, fail) => { const r = new FileReader(); r.onload = () => ok(r.result.split(",")[1]); r.onerror = fail; r.readAsDataURL(file); });
+    await api(agent() + "/documents/pdf", {name, data});
+  } else await api(agent() + "/documents", {name, text: await file.text()}); $("doc").value = ""; await refresh();
 });
 on("suite", "submit", async f => {
   const cases = f.cases.split("\n").filter(l => l.trim()).map(l => {
@@ -158,8 +168,24 @@ on("suite", "submit", async f => {
   $("report").textContent = show(await api(agent() + "/evaluations", {cases}));
 });
 on("apiKey", "click", async () => {
-  const k = await api(agent() + "/keys", {name: "web"}); await refresh(); $("secret").textContent = "Copy now, shown once:\n" + k.key;
+  const k = await api(agent() + "/keys", {name: "web", expires_days: Number($("expiry").value) || null}); await refresh(); $("secret").textContent = "Copy now, shown once:\n" + k.key;
 });
 on("logout", "click", async () => { await (supa ? auth("logout", {}, "POST", token) : api("/auth/logout", {})).catch(() => {}); sessionStorage.clear(); location.reload(); });
 if (supa === null) guard(() => start().catch(e => { sessionStorage.clear(); token = ""; throw e; }));
 setInterval(async () => { const r = sessionStorage.getItem("refresh"); if (supa && r) store(await auth("token?grant_type=refresh_token", {refresh_token: r})); }, 45 * 60 * 1000);
+
+var saved = [], last = "";
+const parseCases = text => text.split("\n").filter(l => l.trim()).map(l => { const [input, expect] = l.split("|").map(x => x.trim()); return {input, expect}; });
+on("past", "change", async () => {
+  if (!$("past").value) return;
+  conversation = $("past").value; $("out").textContent = "";
+  for (const r of await api(agent() + "/conversations/" + conversation)) { bubble(r.input, true); bubble(r.output || "Error: " + r.error); }
+});
+on("retry", "click", async () => { if (!last) throw Error("Nothing to retry yet"); $("run").elements.message.value = last; $("run").requestSubmit(); });
+on("sets", "change", async () => {
+  const d = saved.find(x => x.id === $("sets").value);
+  if (d) { $("suite").elements.cases.value = d.cases.map(c => c.input + " | " + c.expect).join("\n"); $("setName").value = d.name; }
+});
+on("saveSet", "click", async () => {
+  await api(agent() + "/evaluations/sets", {name: $("setName").value, cases: parseCases($("suite").elements.cases.value)}, "PUT"); await refresh();
+});

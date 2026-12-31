@@ -1,14 +1,15 @@
 import time
+from datetime import timedelta
 from cryptography.fernet import InvalidToken
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
-from sqlalchemy import select
+from sqlalchemy import func, select
 from . import providers
 from .agents import find
 from .knowledge import search
 from .mcp import toolbox
 from .security import cipher
-from .db import AgentVersion, Audit, Credential, Run, uid
+from .db import AgentVersion, Audit, Credential, Run, now, uid
 from .deps import current_user, db, membership, save
 
 router = APIRouter(prefix="/api/v1/organizations/{org_id}", tags=["runtime"])
@@ -89,3 +90,28 @@ def runs(org_id: str, agent_id: str, user=Depends(current_user), s=Depends(db)):
     find(s, org_id, agent_id)
     q = select(Run).where(Run.org_id == org_id, Run.agent_id == agent_id).order_by(Run.created_at.desc()).limit(50)
     return [view(r) for r in s.scalars(q)]
+
+def mine(org_id, agent_id, user_id):
+    return select(Run).where(Run.org_id == org_id, Run.agent_id == agent_id, Run.user_id == user_id,
+                             Run.api_key_id.is_(None)).order_by(Run.created_at)
+
+@router.get("/agents/{agent_id}/conversations")
+def conversations(org_id: str, agent_id: str, user=Depends(current_user), s=Depends(db)):
+    membership(s, org_id, user, "agent.run")
+    found = {}
+    for r in s.scalars(mine(org_id, agent_id, user.id)):
+        found.setdefault(r.conversation_id, r.input[:60])
+    return [{"id": k, "title": v} for k, v in reversed(found.items()) if k][:30]
+
+@router.get("/agents/{agent_id}/conversations/{conversation_id}")
+def conversation(org_id: str, agent_id: str, conversation_id: str, user=Depends(current_user), s=Depends(db)):
+    membership(s, org_id, user, "agent.run")
+    return [view(r) for r in s.scalars(mine(org_id, agent_id, user.id).where(Run.conversation_id == conversation_id))]
+
+@router.get("/usage")
+def usage(org_id: str, user=Depends(current_user), s=Depends(db)):
+    membership(s, org_id, user, "agent.read")
+    q = (select(Run.agent_id, func.count(), func.sum(Run.input_tokens + Run.output_tokens),
+                func.count().filter(Run.status == "failed"), func.avg(Run.latency_ms))
+         .where(Run.org_id == org_id, Run.created_at > now() - timedelta(days=30)).group_by(Run.agent_id))
+    return [{"agent_id": a, "runs": n, "tokens": int(t or 0), "failed": f, "avg_ms": int(ms or 0)} for a, n, t, f, ms in s.execute(q)]

@@ -1,3 +1,4 @@
+import time
 from datetime import timedelta
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
@@ -13,13 +14,15 @@ PER_MINUTE = 20
 
 class NewKey(BaseModel):
     name: str = Field(min_length=1, max_length=60)
+    expires_days: int | None = Field(None, ge=1, le=365)
 
 @router.post("/organizations/{org_id}/agents/{agent_id}/keys", status_code=201)
 def create(org_id: str, agent_id: str, body: NewKey, user=Depends(current_user), s=Depends(db)):
     membership(s, org_id, user, "key.manage")
     find(s, org_id, agent_id, editable=True)
     raw = "af_" + new_token()
-    k = ApiKey(org_id=org_id, agent_id=agent_id, created_by=user.id, name=body.name, digest=digest(raw))
+    k = ApiKey(org_id=org_id, agent_id=agent_id, created_by=user.id, name=body.name, digest=digest(raw),
+               expires_at=time.time() + body.expires_days * 86400 if body.expires_days else None)
     save(s, k, Audit(org_id=org_id, actor_id=user.id, action="api_key.created"))
     return {"id": k.id, "key": raw}
 
@@ -27,7 +30,7 @@ def create(org_id: str, agent_id: str, body: NewKey, user=Depends(current_user),
 def index(org_id: str, agent_id: str, user=Depends(current_user), s=Depends(db)):
     membership(s, org_id, user, "key.manage")
     q = select(ApiKey).where(ApiKey.org_id == org_id, ApiKey.agent_id == agent_id)
-    return [{"id": k.id, "name": k.name, "revoked": k.revoked, "created_at": k.created_at} for k in s.scalars(q)]
+    return [{"id": k.id, "name": k.name, "revoked": k.revoked, "expires_at": k.expires_at, "created_at": k.created_at} for k in s.scalars(q)]
 
 @router.delete("/organizations/{org_id}/keys/{key_id}", status_code=204)
 def revoke(org_id: str, key_id: str, user=Depends(current_user), s=Depends(db)):
@@ -42,7 +45,7 @@ def revoke(org_id: str, key_id: str, user=Depends(current_user), s=Depends(db)):
 def invoke(body: Message, token: str = Depends(current_token), s=Depends(db)):
     """Call a published agent with its API key."""
     k = s.scalar(select(ApiKey).where(ApiKey.digest == digest(token)).with_for_update())
-    if not k or k.revoked:
+    if not k or k.revoked or (k.expires_at and k.expires_at < time.time()):
         raise HTTPException(401, "Invalid API key")
     recent = s.scalar(select(func.count()).select_from(Run).where(Run.api_key_id == k.id, Run.created_at > now() - timedelta(minutes=1)))
     if recent >= PER_MINUTE:

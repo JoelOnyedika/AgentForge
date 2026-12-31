@@ -1,5 +1,6 @@
 """Per-agent documents with keyword (BM25) retrieval. No embeddings yet."""
-import math, re
+import base64, io, math, re
+from pypdf import PdfReader
 from collections import Counter
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
@@ -69,3 +70,19 @@ def remove(org_id: str, agent_id: str, document_id: str, user=Depends(current_us
     s.execute(delete(Chunk).where(Chunk.document_id == d.id))
     s.delete(d)
     save(s, Audit(org_id=org_id, actor_id=user.id, action="document.deleted"))
+
+class NewPdf(BaseModel):
+    name: str = Field(min_length=1, max_length=120)
+    data: str = Field(max_length=5_500_000)  # base64, about 4 MB
+
+@router.post("/pdf", status_code=201)
+def add_pdf(org_id: str, agent_id: str, body: NewPdf, user=Depends(current_user), s=Depends(db)):
+    membership(s, org_id, user, "agent.write")
+    try:
+        pages = PdfReader(io.BytesIO(base64.b64decode(body.data, validate=True))).pages[:100]
+        text = "\n".join(p.extract_text() or "" for p in pages).strip()
+    except Exception:  # malformed files raise many different errors
+        raise HTTPException(422, "Could not read that PDF")
+    if not text or len(text) > 200_000:
+        raise HTTPException(422, "The PDF has no readable text, or too much of it")
+    return add(org_id, agent_id, NewDocument(name=body.name, text=text), user, s)

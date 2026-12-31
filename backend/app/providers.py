@@ -1,4 +1,4 @@
-import json
+import json, time
 import httpx
 from . import tools as registry
 
@@ -15,6 +15,9 @@ class ProviderError(Exception):
 
 def _post(provider, url, headers, body):
     r = httpx.post(url, headers=headers, json=body, timeout=60)
+    if r.status_code in (429, 502, 503):  # temporary: try once more
+        time.sleep(1)
+        r = httpx.post(url, headers=headers, json=body, timeout=60)
     if r.status_code != 200:
         # the provider's body is not passed on: it can echo parts of the key
         raise ProviderError(f"{provider} returned HTTP {r.status_code}")
@@ -29,8 +32,10 @@ def complete(provider, key, model, system, message, temperature, history=(), too
     box = tools if isinstance(tools, dict) else registry.box(tools)
 
     def use(name, args):
+        start = time.monotonic()
         result = box[name][1](args) if name in box else "Error: tool not allowed"
-        calls.append({"tool": name, "arguments": args, "result": result})
+        calls.append({"tool": name, "arguments": args, "result": result, "ok": not result.startswith("Error"),
+                      "ms": int((time.monotonic() - start) * 1000)})
         return result
 
     if claude:

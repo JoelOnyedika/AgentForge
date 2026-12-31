@@ -16,7 +16,7 @@ from .deps import current_token, current_user, db, membership, save, throttle
 from . import supabase
 from .security import check_password, digest, hash_password, new_token
 
-app = FastAPI(title="AgentForge", version="0.8.0")
+app = FastAPI(title="AgentForge", version="0.9.0")
 app.include_router(agents)
 app.include_router(runs)
 app.include_router(keys)

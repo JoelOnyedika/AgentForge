@@ -126,6 +126,7 @@ class ApiKey(Row, Base):
     name: Mapped[str]
     digest: Mapped[str] = mapped_column(unique=True)
     revoked: Mapped[bool] = mapped_column(default=False)
+    expires_at: Mapped[float | None] = mapped_column(default=None)
 
 class Document(Row, Base):
     __tablename__ = "documents"
@@ -173,3 +174,11 @@ class McpTool(Row, Base):
     description: Mapped[str]
     input_schema: Mapped[dict] = mapped_column(JSON)
     approved: Mapped[bool] = mapped_column(default=False)
+
+class Dataset(Row, Base):
+    __tablename__ = "datasets"
+    __table_args__ = (UniqueConstraint("agent_id", "name"), ForeignKeyConstraint(["org_id", "agent_id"], ["agents.org_id", "agents.id"]))
+    org_id: Mapped[str]
+    agent_id: Mapped[str]
+    name: Mapped[str]
+    cases: Mapped[list] = mapped_column(JSON)
