@@ -4,7 +4,7 @@ from pypdf import PdfReader
 from collections import Counter
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
-from sqlalchemy import delete, func, select
+from sqlalchemy import delete, func, or_, select
 from .agents import find
 from .db import Audit, Chunk, Document
 from .deps import current_user, db, membership, save
@@ -15,6 +15,7 @@ SIZE, OVERLAP, MAX_CHUNKS = 1200, 200, 500
 class NewDocument(BaseModel):
     name: str = Field(min_length=1, max_length=120)
     text: str = Field(min_length=1, max_length=200_000)
+    shared: bool = False  # visible to every agent in the organization
 
 def words(text):
     return [w for w in re.findall(r"\w+", text.lower()) if len(w) > 2]
@@ -22,7 +23,7 @@ def words(text):
 def search(s, org_id, agent_id, query, top=4):
     """Return [(document name, chunk text)] for this tenant's agent only."""
     rows = s.execute(select(Document.name, Chunk.text).join(Chunk, Chunk.document_id == Document.id)
-                     .where(Chunk.org_id == org_id, Chunk.agent_id == agent_id)).all()
+                     .where(Chunk.org_id == org_id, or_(Chunk.agent_id == agent_id, Chunk.shared))).all()
     if not rows:
         return []
     counts = [Counter(words(text)) for _, text in rows]
@@ -47,10 +48,10 @@ def add(org_id: str, agent_id: str, body: NewDocument, user=Depends(current_user
     used = s.scalar(select(func.count()).select_from(Chunk).where(Chunk.agent_id == agent_id))
     if used + len(parts) > MAX_CHUNKS:
         raise HTTPException(413, "This agent's knowledge is full")
-    d = Document(org_id=org_id, agent_id=agent_id, name=body.name)
+    d = Document(org_id=org_id, agent_id=agent_id, name=body.name, shared=body.shared)
     s.add(d)
     s.flush()
-    save(s, *[Chunk(org_id=org_id, agent_id=agent_id, document_id=d.id, position=n, text=t) for n, t in enumerate(parts)],
+    save(s, *[Chunk(org_id=org_id, agent_id=agent_id, document_id=d.id, position=n, text=t, shared=body.shared) for n, t in enumerate(parts)],
          Audit(org_id=org_id, actor_id=user.id, action="document.added"))
     return {"id": d.id, "name": d.name, "chunks": len(parts)}
 
@@ -58,13 +59,13 @@ def add(org_id: str, agent_id: str, body: NewDocument, user=Depends(current_user
 def index(org_id: str, agent_id: str, user=Depends(current_user), s=Depends(db)):
     membership(s, org_id, user, "agent.read")
     find(s, org_id, agent_id)
-    q = select(Document).where(Document.org_id == org_id, Document.agent_id == agent_id)
-    return [{"id": d.id, "name": d.name} for d in s.scalars(q)]
+    q = select(Document).where(Document.org_id == org_id, or_(Document.agent_id == agent_id, Document.shared))
+    return [{"id": d.id, "name": d.name, "shared": d.shared} for d in s.scalars(q)]
 
 @router.delete("/{document_id}", status_code=204)
 def remove(org_id: str, agent_id: str, document_id: str, user=Depends(current_user), s=Depends(db)):
     membership(s, org_id, user, "agent.write")
-    d = s.scalar(select(Document).where(Document.org_id == org_id, Document.agent_id == agent_id, Document.id == document_id))
+    d = s.scalar(select(Document).where(Document.org_id == org_id, or_(Document.agent_id == agent_id, Document.shared), Document.id == document_id))
     if not d:
         raise HTTPException(404, "Document not found")
     s.execute(delete(Chunk).where(Chunk.document_id == d.id))

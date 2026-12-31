@@ -1,4 +1,5 @@
 import os, uuid
+from sqlalchemy import sql
 from datetime import datetime, timezone
 from sqlalchemy import ForeignKey, ForeignKeyConstraint, UniqueConstraint, create_engine, event, DateTime, JSON
 from sqlalchemy.pool import NullPool
@@ -28,6 +29,7 @@ class User(Row, Base):
     __tablename__ = "users"
     email: Mapped[str] = mapped_column(unique=True)
     password: Mapped[str]
+    name: Mapped[str] = mapped_column(default='', server_default="")
 
 class Token(Row, Base):
     __tablename__ = "sessions"
@@ -127,6 +129,7 @@ class ApiKey(Row, Base):
     digest: Mapped[str] = mapped_column(unique=True)
     revoked: Mapped[bool] = mapped_column(default=False)
     expires_at: Mapped[float | None] = mapped_column(default=None)
+    allow_tools: Mapped[bool] = mapped_column(default=True, server_default=sql.true())
 
 class Document(Row, Base):
     __tablename__ = "documents"
@@ -134,6 +137,7 @@ class Document(Row, Base):
     org_id: Mapped[str]
     agent_id: Mapped[str]
     name: Mapped[str]
+    shared: Mapped[bool] = mapped_column(default=False, server_default=sql.false())
 
 class Chunk(Row, Base):
     __tablename__ = "chunks"
@@ -142,6 +146,7 @@ class Chunk(Row, Base):
     document_id: Mapped[str] = mapped_column(ForeignKey("documents.id"), index=True)
     position: Mapped[int]
     text: Mapped[str]
+    shared: Mapped[bool] = mapped_column(default=False, server_default=sql.false())
 
 class Evaluation(Row, Base):
     __tablename__ = "evaluations"
@@ -174,6 +179,7 @@ class McpTool(Row, Base):
     description: Mapped[str]
     input_schema: Mapped[dict] = mapped_column(JSON)
     approved: Mapped[bool] = mapped_column(default=False)
+    confirm: Mapped[bool] = mapped_column(default=True, server_default=sql.true())
 
 class Dataset(Row, Base):
     __tablename__ = "datasets"
@@ -182,3 +188,14 @@ class Dataset(Row, Base):
     agent_id: Mapped[str]
     name: Mapped[str]
     cases: Mapped[list] = mapped_column(JSON)
+
+class Action(Row, Base):
+    """A tool call waiting for a person."""
+    __tablename__ = "actions"
+    org_id: Mapped[str] = mapped_column(ForeignKey("organizations.id"))
+    agent_id: Mapped[str]
+    tool_id: Mapped[str] = mapped_column(ForeignKey("mcp_tools.id"))
+    tool: Mapped[str]
+    arguments: Mapped[dict] = mapped_column(JSON)
+    status: Mapped[str] = mapped_column(default="pending")
+    result: Mapped[str] = mapped_column(default="")

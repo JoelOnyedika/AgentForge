@@ -17,7 +17,7 @@ from .deps import current_token, current_user, db, membership, save, throttle
 from . import supabase
 from .security import check_password, digest, hash_password, new_token
 
-app = FastAPI(title="AgentForge", version="0.10.0")
+app = FastAPI(title="AgentForge", version="0.11.0")
 app.include_router(agents)
 app.include_router(runs)
 app.include_router(keys)
@@ -98,7 +98,15 @@ def logout(token: str = Depends(current_token), user=Depends(current_user), s=De
 @app.get("/api/v1/me")
 def me(user=Depends(current_user), s=Depends(db)):
     rows = s.execute(select(Org, Member.role).join(Member, Member.org_id == Org.id).where(Member.user_id == user.id))
-    return {"email": user.email, "organizations": [{"id": o.id, "slug": o.slug, "role": r} for o, r in rows]}
+    return {"email": user.email, "name": user.name, "organizations": [{"id": o.id, "slug": o.slug, "role": r} for o, r in rows]}
+
+class Profile(BaseModel):
+    name: str = Field(max_length=80)
+
+@app.patch("/api/v1/me", status_code=204)
+def update_me(body: Profile, user=Depends(current_user), s=Depends(db)):
+    s.get(User, user.id).name = body.name
+    s.commit()
 
 @app.post("/api/v1/organizations", status_code=201)
 def create_org(body: NewOrg, user=Depends(current_user), s=Depends(db)):

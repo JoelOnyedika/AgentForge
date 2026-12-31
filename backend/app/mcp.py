@@ -7,9 +7,9 @@ from fastapi import APIRouter, Depends, HTTPException
 from mcp import ClientSession
 from mcp.client.streamable_http import streamablehttp_client
 from pydantic import BaseModel, Field
-from sqlalchemy import select
+from sqlalchemy import select, update
 from . import tools as builtin
-from .db import Audit, McpServer, McpTool
+from .db import Action, Audit, McpServer, McpTool, Session
 from .deps import current_user, db, membership, save
 from .security import cipher
 
@@ -49,7 +49,18 @@ def call_remote(server, name, schema, args):
     except Exception as e:  # a remote failure becomes a tool error, never a crash
         return f"Error: MCP call failed ({type(e).__name__})"
 
-def toolbox(s, org_id, names):
+def queue(org_id, agent_id, tool_id, name, schema, args):
+    """Record the exact call for a person to approve. Nothing is sent yet."""
+    try:
+        jsonschema.validate(args, schema)
+    except jsonschema.ValidationError:
+        return "Error: invalid arguments"
+    with Session() as s:
+        s.add(Action(org_id=org_id, agent_id=agent_id, tool_id=tool_id, tool=name, arguments=args))
+        s.commit()
+    return "Not done yet: this action is waiting for a person to approve it. Tell the user that."
+
+def toolbox(s, org_id, names, agent_id=""):
     """{name shown to the model: (schema, function)} for tools that are still allowed."""
     box = builtin.box([n for n in names if n in builtin.TOOLS])
     ids = [n[4:] for n in names if n.startswith("mcp:")]
@@ -57,7 +68,10 @@ def toolbox(s, org_id, names):
         server = s.get(McpServer, t.server_id)
         alias = "mcp_" + t.id.replace("-", "")[:12]
         schema = {"name": alias, "description": f"{t.name}: {t.description}"[:1000], "parameters": t.input_schema}
-        box[alias] = (schema, lambda args, srv=server, n=t.name, sc=t.input_schema: call_remote(srv, n, sc, args))
+        if t.confirm:
+            box[alias] = (schema, lambda args, i=t.id, n=t.name, sc=t.input_schema: queue(org_id, agent_id, i, n, sc, args))
+        else:
+            box[alias] = (schema, lambda args, srv=server, n=t.name, sc=t.input_schema: call_remote(srv, n, sc, args))
     return box
 
 def available(s, org_id):
@@ -71,6 +85,7 @@ class NewServer(BaseModel):
 
 class Approval(BaseModel):
     approved: bool
+    confirm: bool | None = None
 
 @router.get("/tools")
 def tools(org_id: str, user=Depends(current_user), s=Depends(db)):
@@ -81,7 +96,7 @@ def tools(org_id: str, user=Depends(current_user), s=Depends(db)):
 def servers(org_id: str, user=Depends(current_user), s=Depends(db)):
     membership(s, org_id, user, "mcp.manage")
     return [{"id": v.id, "name": v.name, "url": v.url, "tools": [
-        {"id": t.id, "name": t.name, "description": t.description, "approved": t.approved}
+        {"id": t.id, "name": t.name, "description": t.description, "approved": t.approved, "confirm": t.confirm}
         for t in s.scalars(select(McpTool).where(McpTool.server_id == v.id))]}
         for v in s.scalars(select(McpServer).where(McpServer.org_id == org_id))]
 
@@ -126,5 +141,28 @@ def approve(org_id: str, tool_id: str, body: Approval, user=Depends(current_user
     if not t:
         raise HTTPException(404, "Tool not found")
     t.approved = body.approved
+    if body.confirm is not None:
+        t.confirm = body.confirm
     save(s, t, Audit(org_id=org_id, actor_id=user.id, action="mcp.tool_approval_changed"))
     return {"approved": t.approved}
+
+@router.get("/actions")
+def actions(org_id: str, user=Depends(current_user), s=Depends(db)):
+    membership(s, org_id, user, "mcp.manage")
+    q = select(Action).where(Action.org_id == org_id).order_by(Action.created_at.desc()).limit(30)
+    return [{k: getattr(a, k) for k in ("id", "tool", "arguments", "status", "result")} for a in s.scalars(q)]
+
+@router.post("/actions/{action_id}")
+def decide(org_id: str, action_id: str, body: Approval, user=Depends(current_user), s=Depends(db)):
+    membership(s, org_id, user, "mcp.manage")
+    status = "approved" if body.approved else "rejected"
+    claimed = s.execute(update(Action).where(Action.org_id == org_id, Action.id == action_id, Action.status == "pending").values(status=status))
+    if claimed.rowcount != 1:  # also stops two people running it twice
+        raise HTTPException(409, "Already decided or not found")
+    save(s, Audit(org_id=org_id, actor_id=user.id, action=f"tool_action.{status}"))
+    a = s.get(Action, action_id)
+    if body.approved:
+        t = s.get(McpTool, a.tool_id)
+        a.result = call_remote(s.get(McpServer, t.server_id), t.name, t.input_schema, a.arguments) if t.approved else "Error: tool no longer approved"
+        save(s, a)
+    return {"status": a.status, "result": a.result}

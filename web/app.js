@@ -71,9 +71,23 @@ async function tools() {
     box.append(h, find, ...v.tools.map(t => {
       const l = document.createElement("label"), c = document.createElement("input"); c.type = "checkbox"; c.checked = t.approved;
       c.onchange = () => guard(async () => { await api(org() + "/mcp/tools/" + t.id, {approved: c.checked}, "PUT"); await tools(); });
-      l.style.display = "block"; l.append(c, t.name + ": " + t.description); return l;
+      l.style.display = "block"; l.append(c, t.name + ": " + t.description);
+      const q = document.createElement("input"); q.type = "checkbox"; q.checked = t.confirm;
+      q.onchange = () => guard(async () => { await api(org() + "/mcp/tools/" + t.id, {approved: t.approved, confirm: q.checked}, "PUT"); await tools(); });
+      const ask = document.createElement("label"); ask.style.display = "block"; ask.className = "trace"; ask.append(q, "Ask me before each use"); l.append(ask); return l;
     }));
     return box;
+  }));
+}
+async function actions() {
+  const items = await api(org() + "/actions").catch(() => []);
+  $("actions").replaceChildren(...items.map(a => {
+    const d = document.createElement("div"); d.textContent = `${a.tool} ${JSON.stringify(a.arguments)} · ${a.status} ${a.result}`;
+    if (a.status === "pending") for (const [label, approved] of [["Approve", true], ["Reject", false]]) {
+      const b = document.createElement("button"); b.textContent = label; b.className = "ghost";
+      b.onclick = () => guard(async () => { await api(org() + "/actions/" + a.id, {approved}); await actions(); }, b); d.append(b);
+    }
+    return d;
   }));
 }
 async function agents(selected) {
@@ -83,6 +97,7 @@ async function agents(selected) {
 }
 async function load(selected) {
   const me = await api("/me");
+  $("who").textContent = me.email; $("me").elements.name.value = me.name;
   fill($("org"), me.organizations, o => o.slug); if (selected) $("org").value = selected;
   $("auth-wrap").hidden = true; $("app").hidden = $("org").hidden = $("logout").hidden = false;
   await agents();
@@ -181,7 +196,7 @@ on("doc", "change", async () => {
   if (name.toLowerCase().endsWith(".pdf")) {
     const data = await new Promise((ok, fail) => { const r = new FileReader(); r.onload = () => ok(r.result.split(",")[1]); r.onerror = fail; r.readAsDataURL(file); });
     await api(agent() + "/documents/pdf", {name, data});
-  } else await api(agent() + "/documents", {name, text: await file.text()}); $("doc").value = ""; await refresh();
+  } else await api(agent() + "/documents", {name, text: await file.text(), shared: $("shared").checked}); $("doc").value = ""; await refresh();
 });
 on("suite", "submit", async f => {
   const cases = f.cases.split("\n").filter(l => l.trim()).map(l => {
@@ -189,10 +204,10 @@ on("suite", "submit", async f => {
     if (!input || !expect) throw Error("Each line needs: question | expected text");
     return {input, expect};
   });
-  $("report").textContent = show(await api(agent() + "/evaluations", {cases}));
+  $("report").textContent = show(await api(agent() + "/evaluations", {cases, judge: $("judge").checked}));
 });
 on("apiKey", "click", async () => {
-  const k = await api(agent() + "/keys", {name: "web", expires_days: Number($("expiry").value) || null}); await refresh(); $("secret").textContent = "Copy now, shown once:\n" + k.key;
+  const k = await api(agent() + "/keys", {name: "web", allow_tools: $("keyTools").checked, expires_days: Number($("expiry").value) || null}); await refresh(); $("secret").textContent = "Copy now, shown once:\n" + k.key;
 });
 on("logout", "click", async () => { await (supa ? auth("logout", {}, "POST", token) : api("/auth/logout", {})).catch(() => {}); sessionStorage.clear(); location.reload(); });
 if (supa === null) guard(() => start().catch(e => { sessionStorage.clear(); token = ""; throw e; }));
@@ -236,3 +251,5 @@ on("archive", "click", async () => {
   if (!confirm("Archive this agent? It will stop answering, including through API keys.")) return;
   await api(agent() + "/archive", {}); await agents();
 });
+on("me", "submit", async f => api("/me", f, "PATCH"));
+document.querySelector("[data-tab=tools]").addEventListener("click", () => { if ($("org").value) guard(actions); });

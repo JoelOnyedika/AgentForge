@@ -35,6 +35,16 @@ def test_real_server_discovery_approval_and_call(monkeypatch):
     with Session() as s:
         assert mcp.toolbox(s, org_id, [name]) == {}  # not approved yet
     c.put(f"{org}/mcp/tools/{tool['id']}", json={"approved": True}, headers=a)
+    agent_id = "agent-for-test"
+    with Session() as s:  # asks first by default: the call is only queued
+        (_, ask), = mcp.toolbox(s, org_id, [name], agent_id).values()
+    assert ask({"text": "queued"}).startswith("Not done yet")
+    pending = c.get(f"{org}/actions", headers=a).json()[0]
+    url = f"{org}/actions/{pending['id']}"
+    assert pending["status"] == "pending" and c.post(url, json={"approved": True}, headers=b).status_code == 404
+    assert c.post(url, json={"approved": True}, headers=a).json() == {"status": "approved", "result": "QUEUED"}
+    assert c.post(url, json={"approved": True}, headers=a).status_code == 409
+    c.put(f"{org}/mcp/tools/{tool['id']}", json={"approved": True, "confirm": False}, headers=a)
     with Session() as s:
         (_, run), = mcp.toolbox(s, org_id, [name]).values()
         assert mcp.toolbox(s, "another-org", [name]) == {}
