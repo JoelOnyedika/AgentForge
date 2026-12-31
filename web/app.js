@@ -30,7 +30,9 @@ const show = e => e ? `Version ${e.version}: ${e.passed}/${e.total} passed\n\n` 
 async function refresh() {
   conversation = null; $("out").textContent = $("secret").textContent = $("report").textContent = "";
   $("docList").replaceChildren(); $("keyList").replaceChildren();
+  $("editAgent").reset(); $("editTools").replaceChildren(); $("versions").textContent = "";
   if (!$("agent").value) return;
+  await editor();
   list($("docList"), await api(agent() + "/documents"), d => d.name, d => api(agent() + "/documents/" + d.id, null, "DELETE"));
   $("report").textContent = show((await api(agent() + "/evaluations"))[0]);
   const past = await api(agent() + "/conversations").catch(() => []);
@@ -57,7 +59,8 @@ function cards(items) {
 }
 async function tools() {
   if (!$("org").value) return;
-  $("toolChoices").replaceChildren(...(await api(org() + "/tools")).map(t => {
+  toolList = await api(org() + "/tools");
+  $("toolChoices").replaceChildren(...toolList.map(t => {
     const l = document.createElement("label"), c = document.createElement("input"); c.type = "checkbox"; c.name = "tool"; c.value = t.id; l.append(c, ({calculator: "Calculator", current_time: "Clock"})[t.label] || t.label); return l;
   }));
   const servers = await api(org() + "/mcp").catch(() => []);
@@ -74,9 +77,9 @@ async function tools() {
   }));
 }
 async function agents(selected) {
-  const items = $("org").value ? (await api(org() + "/agents")).filter(a => !a.archived) : [];
+  const items = current = $("org").value ? (await api(org() + "/agents")).filter(a => !a.archived) : [];
   fill($("agent"), items, a => a.name);
-  $("agent").value = selected || $("agent").options[0]?.value || ""; cards(items); await refresh(); await tools(); await team();
+  $("agent").value = selected || $("agent").options[0]?.value || ""; cards(items); await tools(); await refresh(); await team();
 }
 async function load(selected) {
   const me = await api("/me");
@@ -113,6 +116,8 @@ on("auth", "submit", async (f, e) => {
 on("reset", "submit", async f => { await auth("user", f, "PUT", token); $("reset").hidden = true; await load(); });
 async function team() {
   if (!$("org").value) return;
+  const log = await api(org() + "/audit").catch(() => []);
+  $("audit").textContent = log.slice(-30).reverse().map(a => a.at.slice(0, 16).replace("T", " ") + "  " + a.action).join("\n") || "Visible to owners and admins.";
   list($("members"), await api(org() + "/members"), m => m.email + " · " + m.role, m => api(org() + "/members/" + m.id, null, "DELETE"));
 }
 on("invite", "submit", async f => { $("inviteToken").textContent = "Send this to " + f.email + " (shown once):\n" + (await api(org() + "/invitations", f)).token; });
@@ -191,4 +196,24 @@ on("saveSet", "click", async () => {
 });
 $("run").elements.message.addEventListener("keydown", e => {
   if (e.key === "Enter" && !e.shiftKey && !e.isComposing) { e.preventDefault(); $("run").requestSubmit(); }
+});
+var current = [], toolList = [];
+async function editor() {
+  const a = current.find(x => x.id === $("agent").value); if (!a) return;
+  const f = $("editAgent").elements;
+  for (const k of ["name", "model", "instructions"]) f[k].value = a[k];
+  $("editTools").replaceChildren(...toolList.map(t => {
+    const l = document.createElement("label"), c = document.createElement("input"); c.type = "checkbox"; c.name = "editTool"; c.value = t.id; c.checked = a.tools.includes(t.id); l.append(c, t.label); return l;
+  }));
+  $("versions").textContent = (await api(agent() + "/versions")).reverse().map(v => `Version ${v.number} · ${v.model}\n${v.instructions}`).join("\n\n");
+}
+on("editAgent", "submit", async f => {
+  const id = $("agent").value, a = current.find(x => x.id === id);
+  await api(agent(), {name: f.name, model: f.model, instructions: f.instructions, temperature: a.temperature,
+    tools: [...document.querySelectorAll("[name=editTool]:checked")].map(c => c.value)}, "PUT");
+  await api(agent() + "/publish", {}); await agents(id);
+});
+on("archive", "click", async () => {
+  if (!confirm("Archive this agent? It will stop answering, including through API keys.")) return;
+  await api(agent() + "/archive", {}); await agents();
 });

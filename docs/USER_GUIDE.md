@@ -19,7 +19,7 @@ An agent has a name, a model, instructions and, if you tick the box, two tools.
 
 **Tools** let the agent do arithmetic and read the current time (UTC).
 
-The web page publishes an agent as soon as you create it. Editing, republishing and archiving are only available through the API for now (`/docs` on the API address). Edits do nothing to a running agent until you publish them.
+The web page publishes an agent as soon as you create it. Under the **Agent** tab you can change it and publish a new version, read earlier versions, or archive it. An archived agent stops answering. Owners and admins can read the audit log under **Team**.
 
 ## Chat
 
