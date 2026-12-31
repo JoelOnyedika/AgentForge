@@ -22,3 +22,5 @@ nav{display:flex;gap:.4rem;overflow-x:auto;margin-bottom:1rem}nav button{width:a
 pre{white-space:pre-wrap;overflow-wrap:anywhere}li button{width:auto;margin-left:.6rem;padding:.15rem .6rem}#msg{text-align:center;min-height:1.5em;margin:.3rem}
 @keyframes in{from{opacity:0;transform:translateY(6px)}}@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 @media(max-width:760px){#auth-wrap,#app{grid-template-columns:1fr}#auth-wrap{padding:1.5rem 1rem;gap:1.5rem}}
+.logo,header button{white-space:nowrap}header select{min-width:0;max-width:40vw}
+.row{display:flex;gap:.6rem}

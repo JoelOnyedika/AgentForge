@@ -86,7 +86,7 @@ Read the generated file before committing it. **A new table must also enable row
 
     cd backend && python -m pytest
 
-Provider responses are faked, so no keys or network access are needed. There are no browser tests. GitHub Actions runs the suite on SQLite and PostgreSQL.
+Provider responses are faked, so no keys or network access are needed. `python tests/browser_smoke.py` walks through the web app in a headless browser (needs `pip install playwright` and `playwright install chromium`). GitHub Actions runs the suite on SQLite and PostgreSQL.
 
 ## Deployment
 
@@ -94,7 +94,7 @@ See the README. The API runs on AWS Lambda (`template.yaml`), the database on Su
 
 ## Known gaps
 
-Confirmation before tool calls, embeddings and PDF upload, streaming, background jobs, password reset and email verification, database-level version protection, a threat model, backups and browser tests.
+Confirmation before tool calls, embeddings and PDF upload, streaming, background jobs, password reset and email verification, database-level version protection, a threat model, backups and browser tests in CI.
 
 ## Sign-in modes
 

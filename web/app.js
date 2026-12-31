@@ -58,7 +58,7 @@ function cards(items) {
 async function tools() {
   if (!$("org").value) return;
   $("toolChoices").replaceChildren(...(await api(org() + "/tools")).map(t => {
-    const l = document.createElement("label"), c = document.createElement("input"); c.type = "checkbox"; c.name = "tool"; c.value = t.id; l.append(c, t.label); return l;
+    const l = document.createElement("label"), c = document.createElement("input"); c.type = "checkbox"; c.name = "tool"; c.value = t.id; l.append(c, ({calculator: "Calculator", current_time: "Clock"})[t.label] || t.label); return l;
   }));
   const servers = await api(org() + "/mcp").catch(() => []);
   $("servers").replaceChildren(...servers.map(v => {
@@ -188,4 +188,7 @@ on("sets", "change", async () => {
 });
 on("saveSet", "click", async () => {
   await api(agent() + "/evaluations/sets", {name: $("setName").value, cases: parseCases($("suite").elements.cases.value)}, "PUT"); await refresh();
+});
+$("run").elements.message.addEventListener("keydown", e => {
+  if (e.key === "Enter" && !e.shiftKey && !e.isComposing) { e.preventDefault(); $("run").requestSubmit(); }
 });

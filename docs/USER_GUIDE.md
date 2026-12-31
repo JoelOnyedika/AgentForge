@@ -23,11 +23,11 @@ The web page publishes an agent as soon as you create it. Editing, republishing 
 
 ## Chat
 
-Pick an agent and send a message. The agent remembers the last 10 exchanges of the conversation. **New conversation** starts fresh, as does switching agents or reloading the page.
+Pick an agent and send a message (Enter sends, Shift+Enter adds a line). Reopen an earlier chat from **Past conversations**, or resend your last message with **Retry**. The agent remembers the last 10 exchanges of the conversation. **New conversation** starts fresh, as does switching agents or reloading the page.
 
 ## Knowledge
 
-Upload `.txt` or `.md` files. For each question, AgentForge picks up to four passages that share words with it and gives them to the model.
+Upload `.txt`, `.md` or `.pdf` files. PDFs can be about 4 MB, and scanned pages without real text cannot be read. For each question, AgentForge picks up to four passages that share words with it and gives them to the model.
 
 - Each upload can be up to 200,000 characters. An agent holds up to 500 passages.
 - Search matches words, not meaning. If an answer misses something, ask using the words in the document.
@@ -46,11 +46,11 @@ Write up to eight tests, one per line:
 
     What is our refund window? | 14 days
 
-A test passes if the answer contains the text after the `|`, ignoring capitals. Running tests calls your provider once or more per line, so it can cost money.
+Give the tests a name and press **Save test set** to reuse them. A test passes if the answer contains the text after the `|`, ignoring capitals. Running tests calls your provider once or more per line, so it can cost money.
 
 ## API keys
 
-An API key lets another program use one agent. Only owners and admins can create or remove them. The key is shown once. Each key allows about 20 calls a minute.
+An API key lets another program use one agent. Only owners and admins can create or remove them. The key is shown once and can be set to expire after 7 or 90 days. The same tab shows the agent's usage for the last 30 days. Each key allows about 20 calls a minute.
 
     curl -X POST "API_ADDRESS/api/v1/invoke" \
       -H "Authorization: Bearer af_your_key" \
@@ -61,7 +61,7 @@ Include the `conversation_id` from the reply in your next request to continue th
 
 ## Teammates
 
-There is no screen for this yet. An owner or admin creates an invitation in `/docs` and sends the token to the person, who accepts it there after registering with the invited email. Invitations last seven days.
+An owner or admin creates an invitation under **Team** and sends the token to the person. They register with the invited email and paste the token under **Team**. Invitations last seven days.
 
 | Role | Can do |
 |---|---|
