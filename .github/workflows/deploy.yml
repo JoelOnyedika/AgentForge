@@ -23,7 +23,7 @@ jobs:
       - run: cd backend && alembic upgrade head
       - run: |
           grep -vE '^(pytest|uvicorn)' backend/requirements.txt > /tmp/req.txt
-          pip install -r /tmp/req.txt -t build
+          pip install -r /tmp/req.txt -t build --only-binary=:all: --python-version 3.12 --platform manylinux2014_x86_64 --platform manylinux_2_28_x86_64
           cp -r backend/app build/
       - uses: aws-actions/configure-aws-credentials@v4
         with:
@@ -31,9 +31,19 @@ jobs:
           aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
           aws-region: eu-west-1
       - uses: aws-actions/setup-sam@v2
-      - run: >
-          sam deploy --template-file template.yaml --stack-name agentforge --resolve-s3
-          --capabilities CAPABILITY_IAM --no-confirm-changeset --no-fail-on-empty-changeset
-          --parameter-overrides "DatabaseUrl=$DATABASE_URL"
-          "EncryptionKey=${{ secrets.ENCRYPTION_KEY }}" "WebOrigin=${{ vars.WEB_ORIGIN }}"
-          "SupabaseUrl=${{ vars.SUPABASE_URL }}" "SupabaseKey=${{ vars.SUPABASE_KEY }}"
+      - name: Deploy
+        env:
+          ENCRYPTION_KEY: ${{ secrets.ENCRYPTION_KEY }}
+          WEB_ORIGIN: ${{ vars.WEB_ORIGIN }}
+          SUPABASE_URL: ${{ vars.SUPABASE_URL }}
+          SUPABASE_KEY: ${{ vars.SUPABASE_KEY }}
+        run: |
+          params=("DatabaseUrl=$DATABASE_URL" "EncryptionKey=$ENCRYPTION_KEY")
+          # SAM rejects empty values, so only pass optional settings that exist
+          [ -n "$WEB_ORIGIN" ] && params+=("WebOrigin=$WEB_ORIGIN")
+          [ -n "$SUPABASE_URL" ] && params+=("SupabaseUrl=$SUPABASE_URL")
+          [ -n "$SUPABASE_KEY" ] && params+=("SupabaseKey=$SUPABASE_KEY")
+          sam deploy --template-file template.yaml --stack-name agentforge --resolve-s3 \
+            --capabilities CAPABILITY_IAM --no-confirm-changeset --no-fail-on-empty-changeset \
+            --parameter-overrides "${params[@]}"
+          aws cloudformation describe-stacks --stack-name agentforge --query "Stacks[0].Outputs" --output table
