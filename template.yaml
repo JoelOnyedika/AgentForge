@@ -11,18 +11,40 @@ Resources:
     Type: AWS::Serverless::Function
     Properties:
       CodeUri: build/
-      Handler: app.lambda_handler.handler
+      Handler: run.sh
       Runtime: python3.12
       MemorySize: 512
       Timeout: 75
-      FunctionUrlConfig: {AuthType: NONE}
+      Layers:
+        - !Sub arn:aws:lambda:${AWS::Region}:753240598075:layer:LambdaAdapterLayerX86:30
+      FunctionUrlConfig: {AuthType: NONE, InvokeMode: RESPONSE_STREAM}
       Environment:
         Variables:
+          AWS_LAMBDA_EXEC_WRAPPER: /opt/bootstrap
+          AWS_LWA_INVOKE_MODE: response_stream
+          AWS_LWA_PORT: "8000"
+          AWS_LWA_READINESS_CHECK_PATH: /health
           DATABASE_URL: !Ref DatabaseUrl
           ENCRYPTION_KEY: !Ref EncryptionKey
           WEB_ORIGIN: !Ref WebOrigin
           SUPABASE_URL: !Ref SupabaseUrl
           SUPABASE_KEY: !Ref SupabaseKey
+  Worker:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: build/
+      Handler: app.worker.handler
+      Runtime: python3.12
+      MemorySize: 512
+      Timeout: 300
+      Events:
+        EveryMinute:
+          Type: Schedule
+          Properties: {Schedule: rate(1 minute)}
+      Environment:
+        Variables:
+          DATABASE_URL: !Ref DatabaseUrl
+          ENCRYPTION_KEY: !Ref EncryptionKey
 Outputs:
   ApiUrl:
     Value: !GetAtt ApiUrl.FunctionUrl

@@ -1,5 +1,5 @@
 import base64
-from cryptography.fernet import Fernet
+from cryptography.fernet import Fernet, MultiFernet
 from fastapi import HTTPException
 import hashlib, hmac, os, secrets  # noqa
 
@@ -20,8 +20,9 @@ def digest(token: str) -> str:
 def new_token() -> str:
     return secrets.token_urlsafe(32)
 
-def cipher() -> Fernet:
-    secret = os.getenv("ENCRYPTION_KEY", "")
-    if len(secret) < 32:
+def cipher() -> MultiFernet:
+    """ENCRYPTION_KEY may list several keys, newest first, so old secrets stay readable."""
+    secrets_ = [k.strip() for k in os.getenv("ENCRYPTION_KEY", "").split(",") if k.strip()]
+    if not secrets_ or any(len(k) < 32 for k in secrets_):
         raise HTTPException(503, "Server needs ENCRYPTION_KEY (32+ characters)")
-    return Fernet(base64.urlsafe_b64encode(hashlib.sha256(secret.encode()).digest()))
+    return MultiFernet([Fernet(base64.urlsafe_b64encode(hashlib.sha256(k.encode()).digest())) for k in secrets_])

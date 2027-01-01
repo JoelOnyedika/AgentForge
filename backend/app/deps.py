@@ -1,4 +1,4 @@
-import time
+import json, os, time
 from datetime import timedelta
 from fastapi import Depends, HTTPException
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
@@ -46,3 +46,12 @@ def throttle(s, key: str, limit: int, seconds: int):
         raise HTTPException(429, "Too many attempts, try again later", headers={"Retry-After": str(seconds)})
     s.add(Attempt(key=key))
     s.commit()
+
+def client_ip(request) -> str:
+    """On Lambda the socket is local; the adapter passes the real address in a header."""
+    if os.getenv("AWS_LAMBDA_FUNCTION_NAME"):
+        try:
+            return json.loads(request.headers["x-amzn-request-context"])["http"]["sourceIp"]
+        except (KeyError, ValueError, TypeError):
+            return "unknown"
+    return request.client.host

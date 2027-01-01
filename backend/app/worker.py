@@ -1,13 +1,17 @@
 """Runs queued jobs. Start with: python -m app.worker"""
 import time
+from datetime import timedelta
 from fastapi import HTTPException
 from sqlalchemy import select, update
-from .db import Job, Session, User
+from .db import Job, Session, User, now
 from .deps import membership
 from .runs import Message, execute
 
 def work_once() -> bool:
     with Session() as s:
+        stale = now() - timedelta(minutes=30)  # a worker that was killed leaves jobs "running"
+        s.execute(update(Job).where(Job.status == "running", Job.created_at < stale).values(status="failed"))
+        s.commit()
         job_id = s.scalar(select(Job.id).where(Job.status == "queued").order_by(Job.created_at).limit(1))
         if not job_id:
             return False
@@ -28,6 +32,11 @@ def work_once() -> bool:
             j.status, j.result = "failed", {"error": type(e).__name__}
         s.commit()
         return True
+
+def handler(event, context):
+    """Scheduled Lambda: drain the queue while there is time left."""
+    while context.get_remaining_time_in_millis() > 120_000 and work_once():
+        pass
 
 if __name__ == "__main__":
     print("Worker running. Ctrl+C to stop.")

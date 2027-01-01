@@ -1,4 +1,4 @@
-import time
+import os, time
 from datetime import timedelta
 from cryptography.fernet import InvalidToken
 from fastapi import APIRouter, Depends, HTTPException
@@ -66,6 +66,9 @@ def prepare(s, org_id, agent_id, body, user_id, api_key_id=None, allow_tools=Tru
         raise HTTPException(409, "Saved key can no longer be read, save it again")
     conversation = body.conversation_id or uid()
     past = history(s, agent_id, conversation, user_id, api_key_id)
+    used = s.scalar(select(func.count()).select_from(Run).where(Run.org_id == org_id, Run.created_at > now() - timedelta(days=1)))
+    if used >= int(os.getenv("DAILY_RUN_LIMIT", "500")):
+        raise HTTPException(429, "This organization reached its daily run limit")
     r = Run(org_id=org_id, agent_id=agent_id, user_id=user_id, api_key_id=api_key_id, conversation_id=conversation, version=v.number, status="running", input=body.message)
     found = search(s, org_id, agent_id, body.message)
     r.sources = sorted({name for name, _ in found})

@@ -22,9 +22,10 @@ jobs:
       - run: cd backend && env -u DATABASE_URL python -m pytest -q
       - run: cd backend && alembic upgrade head
       - run: |
-          grep -vE '^(pytest|uvicorn)' backend/requirements.txt > /tmp/req.txt
+          grep -vE '^pytest' backend/requirements.txt > /tmp/req.txt
           pip install -r /tmp/req.txt -t build --only-binary=:all: --python-version 3.12 --platform manylinux2014_x86_64 --platform manylinux_2_28_x86_64
-          cp -r backend/app build/
+          cp -r backend/app backend/run.sh build/
+          chmod +x build/run.sh
       - uses: aws-actions/configure-aws-credentials@v4
         with:
           aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}

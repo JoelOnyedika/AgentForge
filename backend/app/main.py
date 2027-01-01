@@ -14,11 +14,11 @@ from .streaming import router as streaming
 from .mcp import router as mcp
 from .keys import router as keys
 from .knowledge import router as knowledge
-from .deps import current_token, current_user, db, membership, save, throttle
+from .deps import current_token, current_user, db, membership, save, throttle, client_ip
 from . import supabase
 from .security import check_password, digest, hash_password, new_token
 
-app = FastAPI(title="AgentForge", version="0.12.0")
+app = FastAPI(title="AgentForge", version="0.13.0")
 app.include_router(agents)
 app.include_router(runs)
 app.include_router(keys)
@@ -74,7 +74,7 @@ def public_config():
 @app.post("/api/v1/auth/register", status_code=201)
 def register(body: Credentials, request: Request, s=Depends(db)):
     local_only()
-    throttle(s, f"register:{request.client.host}", 50, 3600)
+    throttle(s, f"register:{client_ip(request)}", 50, 3600)
     u = User(email=body.email.lower(), password=hash_password(body.password))
     save(s, u, conflict="Email already registered")
     return {"id": u.id, "email": u.email}
@@ -82,7 +82,7 @@ def register(body: Credentials, request: Request, s=Depends(db)):
 @app.post("/api/v1/auth/login")
 def login(body: Credentials, request: Request, s=Depends(db)):
     local_only()
-    throttle(s, f"login:{body.email.lower()}:{request.client.host}", 10, 900)
+    throttle(s, f"login:{body.email.lower()}:{client_ip(request)}", 10, 900)
     u = s.scalar(select(User).where(User.email == body.email.lower()))
     if not u or not check_password(body.password, u.password):
         raise HTTPException(401, "Wrong email or password")
