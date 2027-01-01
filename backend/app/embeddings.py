@@ -1,7 +1,6 @@
 """OpenAI embeddings, used when the organization has saved an OpenAI key."""
 import math
 import httpx
-from fastapi import HTTPException
 from sqlalchemy import select
 from .db import Credential
 from .security import cipher
@@ -16,7 +15,7 @@ def embed(s, org_id, texts):
         r = httpx.post("https://api.openai.com/v1/embeddings", headers={"Authorization": f"Bearer {key}"},
                        json={"model": "text-embedding-3-small", "input": texts}, timeout=30)
         return [d["embedding"] for d in r.json()["data"]] if r.status_code == 200 else None
-    except (httpx.HTTPError, KeyError, ValueError, HTTPException, Exception):
+    except Exception:  # search must still work if embedding fails
         return None
 
 def cosine(a, b):

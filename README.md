@@ -2,9 +2,9 @@
 
 Multi-tenant, self-hostable platform for building and running AI agents.
 
-**Status: early development.** The backend for identity, tenancy, agents and single-message runs works. Tools, RAG, API keys, evaluations are not built yet; the web UI is a basic first version.
+**Status: early development.** It runs locally with agents, knowledge, MCP tools, evaluations and API keys. It has not been deployed or security reviewed.
 
-Read the [user guide](docs/USER_GUIDE.md) or the [developer guide](docs/DEVELOPER.md).
+Read the [user guide](docs/USER_GUIDE.md), [developer guide](docs/DEVELOPER.md), [threat model](docs/THREAT_MODEL.md) or [operations notes](docs/OPERATIONS.md).
 
 ## Run it (Python 3.11+)
 

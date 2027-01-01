@@ -275,3 +275,14 @@ $("preset").addEventListener("change", () => {
   const p = PRESETS[$("preset").value]; $("hint").textContent = p ? p[2] : "";
   if (p) { const f = $("newServer").elements; f.name.value = p[0]; f.url.value = p[1]; f.token.value = ""; }
 });
+on("later", "click", async () => {
+  const message = $("run").elements.message.value.trim(); if (!message) throw Error("Write a message first");
+  const path = org() + "/jobs/", job = await api(agent() + "/jobs", {message}); $("run").reset();
+  bubble(message, true); bubble("Queued…"); const box = $("out").lastChild;
+  const timer = setInterval(async () => {
+    const j = await api(path + job.id).catch(() => null);
+    if (!j) return clearInterval(timer);
+    if (j.status === "done" || j.status === "failed") { box.textContent = j.result.output || "Error: " + j.result.error; clearInterval(timer); }
+    else box.textContent = j.status === "queued" ? "Queued… (is the worker running?)" : "Working…";
+  }, 2000);
+});
