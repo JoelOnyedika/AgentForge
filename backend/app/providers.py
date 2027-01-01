@@ -1,4 +1,4 @@
-import json, time
+import json, os, time
 import httpx
 from . import tools as registry
 
@@ -7,7 +7,10 @@ OPENAI_STYLE = {
     "groq": "https://api.groq.com/openai/v1",
     "xai": "https://api.x.ai/v1",
 }
-NAMES = (*OPENAI_STYLE, "anthropic")
+if os.getenv("LOCAL_MODEL_URL"):  # e.g. Ollama: http://localhost:11434/v1
+    OPENAI_STYLE["local"] = os.environ["LOCAL_MODEL_URL"].rstrip("/")
+NAMES = (*OPENAI_STYLE, "anthropic", "mock")
+KEYLESS = ("mock", "local")
 MAX_STEPS = 5
 
 class ProviderError(Exception):
@@ -25,6 +28,8 @@ def _post(provider, url, headers, body):
 
 def complete(provider, key, model, system, message, temperature, history=(), tools=()):
     """Run the model and its tool calls. Returns (text, input_tokens, output_tokens, calls)."""
+    if provider == "mock":  # no network, no key: for trying the app and for tests
+        return f"Mock reply to: {message}", 0, 0, []
     turns = [*history, {"role": "user", "content": message}]
     claude = provider == "anthropic"
     tokens_in = tokens_out = 0
@@ -47,7 +52,7 @@ def complete(provider, key, model, system, message, temperature, history=(), too
                              for s, _ in box.values()]
     else:
         url = f"{OPENAI_STYLE[provider]}/chat/completions"
-        headers = {"Authorization": f"Bearer {key}"}
+        headers = {"Authorization": f"Bearer {key or 'local'}"}
         turns.insert(0, {"role": "system", "content": system})
         body = {"model": model, "messages": turns}
         if provider != "openai":  # some OpenAI models reject a custom temperature
@@ -85,6 +90,9 @@ def complete(provider, key, model, system, message, temperature, history=(), too
 
 def stream(provider, key, model, system, message, temperature, history=()):
     """Yield (text_delta, input_tokens, output_tokens). No tools."""
+    if provider == "mock":
+        yield f"Mock reply to: {message}", 0, 0
+        return
     turns = [*history, {"role": "user", "content": message}]
     claude = provider == "anthropic"
     if claude:
@@ -93,7 +101,7 @@ def stream(provider, key, model, system, message, temperature, history=()):
         body = {"model": model, "max_tokens": 2048, "system": system, "messages": turns, "stream": True}
     else:
         url = f"{OPENAI_STYLE[provider]}/chat/completions"
-        headers = {"Authorization": f"Bearer {key}"}
+        headers = {"Authorization": f"Bearer {key or 'local'}"}
         body = {"model": model, "messages": [{"role": "system", "content": system}, *turns], "stream": True}
         if provider != "openai":
             body["temperature"] = temperature

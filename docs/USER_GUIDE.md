@@ -21,6 +21,8 @@ An agent has a name, a model, instructions and, if you tick the box, two tools.
 
 The web page publishes an agent as soon as you create it. Under the **Agent** tab you can change it and publish a new version, read earlier versions, or archive it. An archived agent stops answering. Owners and admins can read the audit log under **Team**.
 
+**No key yet?** Set the model to `mock:echo`. It repeats your message back, which is enough to try the screens.
+
 ## Chat
 
 Replies appear as they are written, and **Stop** cancels one (agents with tools answer in one piece). Pick an agent and send a message (Enter sends, Shift+Enter adds a line). Reopen an earlier chat from **Past conversations**, or resend your last message with **Retry**. The agent remembers the last 10 exchanges of the conversation. **New conversation** starts fresh, as does switching agents or reloading the page.

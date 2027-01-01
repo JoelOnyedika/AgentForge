@@ -4,10 +4,9 @@ from pydantic import BaseModel, Field
 from sqlalchemy import select
 from .agents import find
 from . import providers
-from .db import Credential, Dataset, Evaluation
-from .security import cipher
+from .db import Dataset, Evaluation
 from .deps import current_user, db, membership, save
-from .runs import Message, execute
+from .runs import Message, execute, load_key
 
 router = APIRouter(prefix="/api/v1/organizations/{org_id}/agents/{agent_id}/evaluations", tags=["evaluations"])
 
@@ -31,8 +30,7 @@ def grade(s, org_id, agent_id, case, output) -> bool:
 def prepare_judge(s, org_id, agent_id):
     a = find(s, org_id, agent_id)
     name, _, model = a.model.partition(":")
-    c = s.scalar(select(Credential).where(Credential.org_id == org_id, Credential.provider == name))
-    return a, (name, cipher().decrypt(c.secret.encode()).decode(), model), None
+    return a, (name, load_key(s, org_id, name), model), None
 
 def view(e):
     return {k: getattr(e, k) for k in ("id", "version", "passed", "total", "results", "created_at")}

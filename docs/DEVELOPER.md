@@ -38,6 +38,7 @@ In a second terminal, from the repository root: `python -m http.server 5500 -d w
 | `DATABASE_URL` | Defaults to a local SQLite file. PostgreSQL URLs work too. |
 | `ENCRYPTION_KEY` | 32+ characters. Required to save or use provider keys. |
 | `WEB_ORIGIN` | Addresses allowed to call the API from a browser, comma separated. |
+| `LOCAL_MODEL_URL` | An OpenAI-compatible local server, such as `http://localhost:11434/v1`. Enables `local:<model>`. |
 | `TEST_DATABASE_URL` | Runs tests on another database. **It gets wiped.** |
 
 The variables are read from the environment; `.env` files are not loaded.

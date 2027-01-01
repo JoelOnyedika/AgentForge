@@ -48,6 +48,17 @@ def history(s, agent_id, conversation_id, user_id, api_key_id):
     return [m for r in reversed(s.scalars(q).all())
             for m in ({"role": "user", "content": r.input}, {"role": "assistant", "content": r.output})]
 
+def load_key(s, org_id, name) -> str:
+    if name in providers.KEYLESS:
+        return ""
+    c = s.scalar(select(Credential).where(Credential.org_id == org_id, Credential.provider == name))
+    if not c:
+        raise HTTPException(409, f"No {name} API key saved for this organization")
+    try:
+        return cipher().decrypt(c.secret.encode()).decode()
+    except InvalidToken:
+        raise HTTPException(409, "Saved key can no longer be read, save it again")
+
 def prepare(s, org_id, agent_id, body, user_id, api_key_id=None, allow_tools=True):
     find(s, org_id, agent_id, editable=True)
     v = s.scalar(select(AgentVersion).where(AgentVersion.org_id == org_id, AgentVersion.agent_id == agent_id)
@@ -57,13 +68,7 @@ def prepare(s, org_id, agent_id, body, user_id, api_key_id=None, allow_tools=Tru
     name, _, model = v.model.partition(":")
     if name not in providers.NAMES or not model:
         raise HTTPException(422, f"Model must look like provider:model, provider one of {', '.join(providers.NAMES)}")
-    c = s.scalar(select(Credential).where(Credential.org_id == org_id, Credential.provider == name))
-    if not c:
-        raise HTTPException(409, f"No {name} API key saved for this organization")
-    try:
-        key = cipher().decrypt(c.secret.encode()).decode()
-    except InvalidToken:
-        raise HTTPException(409, "Saved key can no longer be read, save it again")
+    key = load_key(s, org_id, name)
     conversation = body.conversation_id or uid()
     past = history(s, agent_id, conversation, user_id, api_key_id)
     used = s.scalar(select(func.count()).select_from(Run).where(Run.org_id == org_id, Run.created_at > now() - timedelta(days=1)))
