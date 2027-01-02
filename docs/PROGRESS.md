@@ -4,12 +4,12 @@ Percentages are a judgement, not a measurement. "Done" means built and covered b
 
 | Phase | About | Main things missing |
 |---|---|---|
-| 0 Foundation | 75% | pgvector, Compose never run |
+| 0 Foundation | 80% | Compose never run |
 | 1 Identity and tenancy | 85% | Real Supabase test, two-factor sign-in |
 | 2 Agents | 95% | Comparing two versions |
 | 3 Runtime | 75% | Step-by-step run events, automatic resume after a crash, real provider tests |
 | 4 Tools and MCP | 75% | MCP OAuth, redaction of tool results |
-| 5 Knowledge | 70% | pgvector, separate knowledge bases, background ingestion |
+| 5 Knowledge | 70% | Separate knowledge bases, background ingestion |
 | 6 Publishing | 75% | Finer key scopes, fuller usage page |
 | 7 Evaluations | 70% | Background runs, comparing versions |
 | 8 Hardening | 40% | Deployment never run, monitoring, independent security review |

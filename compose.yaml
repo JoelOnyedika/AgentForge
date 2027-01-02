@@ -1,7 +1,7 @@
 # Local development only.
 services:
   db:
-    image: postgres:16
+    image: pgvector/pgvector:pg16
     environment:
       POSTGRES_USER: agentforge
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-local-dev-only}

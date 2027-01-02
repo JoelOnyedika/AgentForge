@@ -105,6 +105,6 @@ To set up Supabase: copy the project URL and the publishable key into those two 
 
 ## Embeddings, workspaces and jobs
 
-If an organization has saved an OpenAI key, new documents are embedded with `text-embedding-3-small` (the text is sent to OpenAI) and searched by cosine similarity in Python. Otherwise search is by keyword. Documents added before the key was saved must be uploaded again. Workspaces only group agents; they have no permissions of their own.
+If an organization has saved an OpenAI key, new documents are embedded with `text-embedding-3-small` (the text is sent to OpenAI) and searched by cosine similarity (with pgvector on PostgreSQL, in Python on SQLite). PostgreSQL must have the `vector` extension available. Otherwise search is by keyword. Documents added before the key was saved must be uploaded again. Workspaces only group agents; they have no permissions of their own.
 
 Background jobs: `POST .../agents/{id}/jobs`, then poll `.../jobs/{id}`. Run `python -m app.worker` to process them. The Lambda deployment does not run a worker.

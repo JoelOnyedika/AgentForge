@@ -14,7 +14,7 @@ def test_embeddings_workspaces_and_jobs(monkeypatch):
 
     def fake(url, headers, json, timeout):
         if url.endswith("/embeddings"):  # "money back" and "refund" point the same way
-            return httpx.Response(200, json={"data": [{"embedding": [1, 0] if ("Refund" in t or "money" in t) else [0, 1]} for t in json["input"]]})
+            return httpx.Response(200, json={"data": [{"embedding": ([1, 0] if ("Refund" in t or "money" in t) else [0, 1]) + [0] * 1534} for t in json["input"]]})
         return httpx.Response(200, json={"choices": [{"message": {"content": "ok"}}]})
     monkeypatch.setattr(httpx, "post", fake)
     for name, text in (("refunds.md", "Refunds take 14 days."), ("hours.md", "Open from nine.")):

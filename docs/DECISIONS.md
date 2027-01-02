@@ -6,7 +6,7 @@
 
 **Published versions are copies.** Runs always use a published version, so editing a draft cannot change a live agent.
 
-**Keyword search by default, embeddings if there is an OpenAI key.** The app has to work with no paid services. Vectors are compared in Python, which is fine at 500 passages per agent and would need pgvector beyond that.
+**Keyword search by default, embeddings if there is an OpenAI key.** The app has to work with no paid services. PostgreSQL compares vectors with pgvector, SQLite in Python. There is no approximate index: search is exact within one tenant's passages.
 
 **Tools ask before acting.** MCP tools can change real data, so approval stores the exact arguments and runs them once.
 

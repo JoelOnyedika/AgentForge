@@ -1,5 +1,6 @@
 import os, uuid
 from sqlalchemy import sql
+from pgvector.sqlalchemy import Vector
 from datetime import datetime, timezone
 from sqlalchemy import ForeignKey, ForeignKeyConstraint, UniqueConstraint, create_engine, event, DateTime, JSON
 from sqlalchemy.pool import NullPool
@@ -146,7 +147,7 @@ class Chunk(Row, Base):
     agent_id: Mapped[str] = mapped_column(index=True)
     document_id: Mapped[str] = mapped_column(ForeignKey("documents.id"), index=True)
     position: Mapped[int]
-    embedding: Mapped[list | None] = mapped_column(JSON, default=None)
+    embedding: Mapped[list | None] = mapped_column(Vector(1536).with_variant(JSON(), "sqlite"), default=None)
     text: Mapped[str]
     shared: Mapped[bool] = mapped_column(default=False, server_default=sql.false())
 

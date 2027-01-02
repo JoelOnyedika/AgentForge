@@ -23,11 +23,19 @@ def words(text):
 
 def search(s, org_id, agent_id, query, top=4):
     """Return [(document name, chunk text)] for this tenant's agent only."""
+    visible = (Chunk.org_id == org_id, or_(Chunk.agent_id == agent_id, Chunk.shared))
+    if s.get_bind().dialect.name == "postgresql":
+        missing = s.scalar(select(func.count()).select_from(Chunk).where(*visible, Chunk.embedding.is_(None)))
+        if not missing and s.scalar(select(Chunk.id).where(*visible).limit(1)) and (q := embed(s, org_id, [query])):
+            # exact search on purpose: an approximate index can drop results once filtered by tenant
+            nearest = (select(Document.name, Chunk.text).join(Chunk, Chunk.document_id == Document.id)
+                       .where(*visible).order_by(Chunk.embedding.cosine_distance(q[0])).limit(top))
+            return [tuple(r) for r in s.execute(nearest)]
     rows = s.execute(select(Document.name, Chunk.text, Chunk.embedding).join(Chunk, Chunk.document_id == Document.id)
                      .where(Chunk.org_id == org_id, or_(Chunk.agent_id == agent_id, Chunk.shared))).all()
     if not rows:
         return []
-    if all(v for _, _, v in rows) and (q := embed(s, org_id, [query])):
+    if all(v is not None for _, _, v in rows) and (q := embed(s, org_id, [query])):
         ranked = sorted(((cosine(q[0], v), i) for i, (_, _, v) in enumerate(rows)), reverse=True)[:top]
         return [(rows[i][0], rows[i][1]) for _, i in ranked]
     counts = [Counter(words(text)) for _, text, _ in rows]
