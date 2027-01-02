@@ -27,6 +27,8 @@ The web page publishes an agent as soon as you create it. Under the **Agent** ta
 
 Replies appear as they are written, and **Stop** cancels one (agents with tools answer in one piece). Pick an agent and send a message (Enter sends, Shift+Enter adds a line). Reopen an earlier chat from **Past conversations**, or resend your last message with **Retry**. The agent remembers the last 10 exchanges of the conversation. **New conversation** starts fresh, as does switching agents or reloading the page.
 
+Under the **Agent** tab you can load an earlier version into the form and publish it again. The **Activity** tab lists recent runs with their tool calls and timings. Archived agents can be restored from the list under your agents.
+
 ## Knowledge
 
 Upload `.txt`, `.md` or `.pdf` files. PDFs can be about 4 MB, and scanned pages without real text cannot be read. For each question, AgentForge picks up to four passages that share words with it and gives them to the model.

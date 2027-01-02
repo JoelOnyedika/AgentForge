@@ -91,7 +91,10 @@ async function actions() {
   }));
 }
 async function agents(selected) {
-  const items = current = $("org").value ? (await api(org() + "/agents")).filter(a => !a.archived) : [];
+  const all = $("org").value ? await api(org() + "/agents") : [];
+  const items = current = all.filter(a => !a.archived), old = all.filter(a => a.archived);
+  $("archived").hidden = !old.length;
+  $("archived").replaceChildren(new Option("Restore an archived agent…", ""), ...old.map(a => new Option(a.name, a.id)));
   spaces = $("org").value ? await api(org() + "/workspaces") : [];
   const chosen = $("space").value;
   $("space").replaceChildren(new Option("All workspaces", ""), ...spaces.map(w => new Option(w.name, w.id)));
@@ -245,7 +248,16 @@ async function editor() {
   $("editTools").replaceChildren(...toolList.map(t => {
     const l = document.createElement("label"), c = document.createElement("input"); c.type = "checkbox"; c.name = "editTool"; c.value = t.id; c.checked = a.tools.includes(t.id); l.append(c, t.label); return l;
   }));
-  $("versions").textContent = (await api(agent() + "/versions")).reverse().map(v => `Version ${v.number} · ${v.model}\n${v.instructions}`).join("\n\n");
+  $("versions").replaceChildren(...(await api(agent() + "/versions")).reverse().map(v => {
+    const d = document.createElement("details"), h = document.createElement("summary"), p = document.createElement("pre"), b = document.createElement("button");
+    h.textContent = `Version ${v.number} · ${v.model}`; p.textContent = v.instructions; b.textContent = "Load into the form"; b.className = "ghost";
+    b.onclick = () => {
+      f.instructions.value = v.instructions; f.model.value = v.model;
+      document.querySelectorAll("[name=editTool]").forEach(c => c.checked = v.tools.includes(c.value));
+      $("msg").textContent = "Loaded. Save and publish to make it live.";
+    };
+    d.append(h, p, b); return d;
+  }));
 }
 on("editAgent", "submit", async f => {
   const id = $("agent").value, a = current.find(x => x.id === id);
@@ -286,3 +298,19 @@ on("later", "click", async () => {
     else box.textContent = j.status === "queued" ? "Queued… (is the worker running?)" : "Working…";
   }, 2000);
 });
+on("archived", "change", async () => {
+  const id = $("archived").value; if (!id) return;
+  await api(org() + "/agents/" + id + "/unarchive", {}); await agents(id);
+});
+document.querySelector("[data-tab=activity]").addEventListener("click", () => guard(async () => {
+  const runs = await api(agent() + "/runs");
+  $("runs").replaceChildren(...runs.map(r => {
+    const d = document.createElement("details"), h = document.createElement("summary"), p = document.createElement("pre");
+    h.textContent = `${r.created_at.slice(0, 16).replace("T", " ")} · ${r.status} · ${r.latency_ms} ms · ${r.input.slice(0, 40)}`;
+    p.textContent = [`Question: ${r.input}`, ...r.tool_calls.map(c => `Tool ${c.tool} (${c.ms} ms): ${c.result.slice(0, 300)}`),
+      r.sources.length ? "Documents: " + r.sources.join(", ") : "", "Answer: " + (r.output || r.error),
+      `Version ${r.version} · ${r.input_tokens} tokens in, ${r.output_tokens} out`].filter(Boolean).join("\n");
+    d.append(h, p); return d;
+  }));
+  if (!runs.length) $("runs").textContent = "No runs yet.";
+}));

@@ -79,3 +79,11 @@ def archive(org_id: str, agent_id: str, user=Depends(current_user), s=Depends(db
     a.archived = True
     save(s, a, log(org_id, user, "agent.archived"))
     return view(a)
+
+@router.post("/{agent_id}/unarchive")
+def unarchive(org_id: str, agent_id: str, user=Depends(current_user), s=Depends(db)):
+    membership(s, org_id, user, "agent.write")
+    a = find(s, org_id, agent_id)
+    a.archived = False
+    save(s, a, log(org_id, user, "agent.unarchived"))
+    return view(a)
