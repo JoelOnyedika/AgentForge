@@ -104,3 +104,7 @@ An owner or admin creates an invitation under **Team** and sends the token to th
 | `Saved key can no longer be read` | The server's encryption key changed. Save the provider key again. |
 | `Too many attempts` | Wait 15 minutes before logging in again. |
 | `Not signed in` | Sessions last 24 hours. Log in again. |
+
+## MCP servers that need sign-in
+
+Add the server without a token, press **Sign in with OAuth**, approve access on the provider's page, then discover its tools. This works with servers that allow apps to register themselves; others need a token. Everyone in the organization who can run the agent then acts through your account, so connect one with limited access.

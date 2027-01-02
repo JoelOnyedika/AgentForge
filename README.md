@@ -1,58 +1,86 @@
 # AgentForge
 
-Multi-tenant, self-hostable platform for building and running AI agents.
+A multi-tenant platform for building AI agents: versioned agents, documents, MCP tools, evaluations and API keys.
 
-**Status: early development.** It runs locally with agents, knowledge, MCP tools, evaluations and API keys. It has not been deployed or security reviewed.
+**Status: early development.** Runs locally. The deployment steps have not been tried on real cloud accounts, and there has been no security review.
 
-Read the [user guide](docs/USER_GUIDE.md), [developer guide](docs/DEVELOPER.md), [threat model](docs/THREAT_MODEL.md) or [operations notes](docs/OPERATIONS.md).
+[User guide](docs/USER_GUIDE.md) · [Developer guide](docs/DEVELOPER.md) · [Decisions](docs/DECISIONS.md) · [Threat model](docs/THREAT_MODEL.md) · [Operations](docs/OPERATIONS.md) · [Progress](docs/PROGRESS.md)
 
-## Run it (Python 3.11+)
+## Install on your computer
+
+You need Git and Python 3.11 or newer.
 
 ```bash
-cd backend
+git clone https://github.com/JoelOnyedika/AgentForge.git
+cd AgentForge/backend
 python -m venv .venv
-source .venv/bin/activate        # Windows: .venv\Scripts\activate
-pip install -r requirements.txt
-alembic upgrade head
-uvicorn app.main:app --reload
 ```
 
-Open http://127.0.0.1:8000/docs for the interactive API. SQLite is used by default; set `DATABASE_URL` (`postgresql+psycopg://user:password@host/db`) to use PostgreSQL.
-
-With Docker: `docker compose up --build` (the Compose setup has not been run yet).
-
-## Deploy free (AWS Lambda, Supabase, Cloudflare Pages)
-
-None of this has been deployed yet.
-
-1. **Supabase:** create a project. Copy the *transaction pooler* connection string (port 6543), with your database password in it.
-2. **AWS:** choose the **Paid plan** (the Free plan closes the account after 6 months). Lambda's always-free allowance covers light use, but you can be billed above it, so set a budget alert. Create an IAM user with an access key. `AdministratorAccess` is the quick route and is very powerful, so never share the key.
-3. **GitHub** → Settings → Secrets and variables → Actions. Secrets: `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `DATABASE_URL`, `ENCRYPTION_KEY` (32+ random characters).
-4. Actions → **Deploy API** → Run workflow. The log prints the API URL.
-5. Put that URL in `web/config.js`, and save it as the Actions variable `API_URL`.
-6. **Cloudflare Pages:** connect this repository, leave the build command empty, output directory `web`.
-7. Save your Pages address as the Actions variable `WEB_ORIGIN`, then run **Deploy API** again.
-
-Supabase pauses idle free projects, so a daily job calls the API once `API_URL` is set.
-
-## Try an agent (in /docs)
-
-1. Register, then log in. Press **Authorize** and paste the token.
-2. Create an organization and keep its `id`.
-3. `PUT .../providers/groq` with your API key (or `xai`, `openai`, `anthropic`).
-4. Create an agent with `model` set to `groq:openai/gpt-oss-120b`.
-5. Publish it, then call `.../run` with a message.
-
-Running locally, set `ENCRYPTION_KEY` to any random string of 32 or more characters.
-
-## Call an agent from your app
+Activate it: `.venv\Scripts\Activate.ps1` (Windows PowerShell) or `source .venv/bin/activate` (macOS, Linux). If PowerShell blocks the script, run `Set-ExecutionPolicy -Scope Process RemoteSigned`.
 
 ```bash
-curl -X POST "$API_URL/api/v1/invoke" -H "Authorization: Bearer af_..." \
-  -H "Content-Type: application/json" -d '{"message": "Hello"}'
+pip install -r requirements.txt
 ```
 
-Send back the returned `conversation_id` to continue the conversation.
+Set the two variables. PowerShell:
+
+```powershell
+$env:ENCRYPTION_KEY = "put-32-or-more-random-characters-here"
+$env:WEB_ORIGIN = "http://localhost:5500"
+```
+
+macOS or Linux: `export ENCRYPTION_KEY=...` and `export WEB_ORIGIN=...`.
+
+```bash
+alembic upgrade head
+uvicorn app.main:app
+```
+
+In a second terminal, from the `AgentForge` folder: `python -m http.server 5500 -d web`. Open http://localhost:5500.
+
+For background jobs, run `python -m app.worker` in a third terminal with the same variables and the virtual environment active.
+
+Try it without a provider key by setting an agent's model to `mock:echo`.
+
+### With Docker
+
+`docker compose up --build` starts PostgreSQL, the API and the worker. Serve `web/` as above. This setup has not been run yet.
+
+### Updating
+
+```bash
+git pull
+pip install -r requirements.txt   # in backend/, environment active
+alembic upgrade head
+```
+
+## Deploy
+
+AWS Lambda runs the API, Supabase holds the database and sign-in, Cloudflare Pages serves the website. Never commit or share the keys below.
+
+1. **AWS.** Create an account on the Paid plan and set a budget alert (Billing → Budgets). Under IAM create a user `agentforge-deploy`, attach `AdministratorAccess`, and create an access key. Lambda has a free allowance; usage above it is billed.
+2. **Supabase.** Create a project in West EU (Ireland) with a password of letters and numbers only. From **Connect**, copy the *Transaction pooler* string and put the password in it. Copy the Project URL and publishable key.
+3. **GitHub** → Settings → Secrets and variables → Actions.
+   - Secrets: `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `DATABASE_URL`, `ENCRYPTION_KEY` (make one with `python -c "import secrets; print(secrets.token_urlsafe(48))"` and keep a copy)
+   - Variables: `SUPABASE_URL`, `SUPABASE_KEY`
+4. **Actions → Deploy API → Run workflow.** Copy the API URL printed at the end of the Deploy step.
+5. Put that URL in `web/config.js` without a trailing slash, commit and push.
+6. **Cloudflare** → create a Pages project from this repository. No build command; output directory `web`.
+7. Add the GitHub variables `WEB_ORIGIN` (your Pages address, no trailing slash) and `API_URL`, then run **Deploy API** again.
+8. **Supabase** → Authentication → URL Configuration: set the Pages address as Site URL and redirect URL.
+9. **Email.** To send sign-up mail to anyone, add SMTP under Authentication → Emails. With Brevo: host `smtp-relay.brevo.com`, port `587`, your SMTP login and key, and a verified sender.
+
+Check it: open `API_URL/health/db` (should say ok), then sign up on the website.
+
+## When something fails
+
+| Problem | Fix |
+|---|---|
+| Browser shows "Failed to fetch" | `WEB_ORIGIN` must match the website address exactly; redeploy after changing it |
+| 404 on the website locally | Start the web server from the `AgentForge` folder, with `-d web` |
+| `Server needs ENCRYPTION_KEY` | Set it in the terminal that runs the API |
+| Deploy fails | Open the failed step in Actions and read the last red lines |
+| Deployed API errors | AWS CloudWatch → Log groups → `/aws/lambda/agentforge-...` |
 
 ## Test
 
@@ -60,25 +88,4 @@ Send back the returned `conversation_id` to continue the conversation.
 cd backend && python -m pytest
 ```
 
-Set `TEST_DATABASE_URL` to run against PostgreSQL. **The tests wipe that database.**
-
-## What works
-
-- Register, log in, log out (scrypt password hashes, hashed session tokens)
-- Organizations with owner, admin, developer and viewer roles
-- Single-use invitations bound to an email address
-- Tenant isolation and an audit log
-- Runs with Groq, xAI Grok, OpenAI and Claude, using each organization's own encrypted key
-- Run history with status, tokens and latency
-- Text and Markdown documents per agent, searched by keyword and passed to the model as sources
-- MCP servers over Streamable HTTP, with per-tool approval
-- Built-in calculator and clock tools, with each call recorded on the run
-- Conversations that remember the last 10 turns
-- Per-agent API keys (revocable, stored hashed), limited to about 20 calls a minute
-- Agents: create, edit, publish numbered versions, archive (API only)
-
-## Roadmap
-
-1. Finish foundation: pgvector, CI, verify Compose
-2. Finish identity: password reset, email verification, rate limiting, web UI
-3. Fuller web UI, streaming and conversations, tools and MCP, RAG, publishing, evaluations, hardening
+The tests use fake model replies. `python tests/browser_smoke.py` checks the web app in a headless browser (`pip install playwright`, then `playwright install chromium`).

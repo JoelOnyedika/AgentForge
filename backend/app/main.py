@@ -11,6 +11,7 @@ from .runs import router as runs
 from .evals import router as evals
 from .platform import router as platform
 from .streaming import router as streaming
+from .mcp_oauth import router as mcp_oauth
 from .mcp import router as mcp
 from .keys import router as keys
 from .knowledge import router as knowledge
@@ -18,13 +19,14 @@ from .deps import current_token, current_user, db, membership, save, throttle, c
 from . import supabase
 from .security import check_password, digest, hash_password, new_token
 
-app = FastAPI(title="AgentForge", version="0.13.0")
+app = FastAPI(title="AgentForge", version="0.14.0")
 app.include_router(agents)
 app.include_router(runs)
 app.include_router(keys)
 app.include_router(knowledge)
 app.include_router(evals)
 app.include_router(mcp)
+app.include_router(mcp_oauth)
 app.include_router(streaming)
 app.include_router(platform)
 

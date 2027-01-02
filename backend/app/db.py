@@ -172,6 +172,7 @@ class McpServer(Row, Base):
     name: Mapped[str]
     url: Mapped[str]
     secret: Mapped[str] = mapped_column(default="")
+    oauth: Mapped[str] = mapped_column(default="", server_default="")
 
 class McpTool(Row, Base):
     __tablename__ = "mcp_tools"

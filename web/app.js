@@ -68,7 +68,9 @@ async function tools() {
     const box = document.createElement("div"), h = document.createElement("h4"), find = document.createElement("button");
     h.textContent = v.name + " · " + v.url; find.textContent = "Discover tools"; find.className = "ghost";
     find.onclick = () => guard(async () => { await api(org() + "/mcp/" + v.id + "/discover", {}); await tools(); }, find);
-    box.append(h, find, ...v.tools.map(t => {
+    const sign = document.createElement("button"); sign.textContent = "Sign in with OAuth"; sign.className = "ghost";
+    sign.onclick = () => guard(async () => { location.href = (await api(org() + "/mcp/" + v.id + "/oauth", {})).url; }, sign);
+    box.append(h, sign, find, ...v.tools.map(t => {
       const l = document.createElement("label"), c = document.createElement("input"); c.type = "checkbox"; c.checked = t.approved;
       c.onchange = () => guard(async () => { await api(org() + "/mcp/tools/" + t.id, {approved: c.checked}, "PUT"); await tools(); });
       l.style.display = "block"; l.append(c, t.name + ": " + t.description);
@@ -109,6 +111,12 @@ async function load(selected) {
   fill($("org"), me.organizations, o => o.slug); if (selected) $("org").value = selected;
   $("auth-wrap").hidden = true; $("app").hidden = $("org").hidden = $("logout").hidden = false;
   await agents();
+  const q = new URLSearchParams(location.search);
+  if (q.get("code") && q.get("state")) {
+    history.replaceState(null, "", location.pathname);
+    const done = await api("/oauth/finish", {code: q.get("code"), state: q.get("state")});
+    notice("Connected to " + done.connected + ". Now discover its tools.");
+  }
 }
 function tab(name) {
   for (const b of document.querySelectorAll("nav button")) { b.classList.toggle("on", b.dataset.tab === name); $(b.dataset.tab).hidden = b.dataset.tab !== name; }

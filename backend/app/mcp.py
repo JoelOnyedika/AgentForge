@@ -12,6 +12,7 @@ from . import tools as builtin
 from .db import Action, Audit, McpServer, McpTool, Session
 from .deps import current_user, db, membership, save
 from .security import cipher
+from .mcp_oauth import access_token
 
 router = APIRouter(prefix="/api/v1/organizations/{org_id}", tags=["tools and MCP"])
 
@@ -33,6 +34,8 @@ def _client(headers=None, timeout=None, auth=None):
 def session(server, work):
     check_url(server.url)
     headers = {"Authorization": "Bearer " + cipher().decrypt(server.secret.encode()).decode()} if server.secret else {}
+    if server.oauth:
+        headers = {"Authorization": "Bearer " + access_token(server)}
     async def go():
         async with streamablehttp_client(server.url, headers=headers, timeout=15, httpx_client_factory=_client) as (read, write, _):
             async with ClientSession(read, write, read_timeout_seconds=timedelta(seconds=15)) as s:
